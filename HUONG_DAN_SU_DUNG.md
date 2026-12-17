@@ -11,8 +11,9 @@ Tài liệu này hướng dẫn chi tiết từ A–Z cách cài đặt, kết n
 4. [Quản lý Kho hạt, Dụng cụ & Tự tạo Công thức riêng](#4-quản-lý-kho-hạt-dụng-cụ--tự-tạo-công-thức-riêng)
 5. [Chấm điểm Hương vị, Tính TDS/EY% & Đọc biểu đồ SCA](#5-chấm-điểm-hương-vị-tính-tdsey--đọc-biểu-đồ-sca)
 6. [Quản lý Dữ liệu 3 Lớp, Sao lưu & Chuyển máy tính](#6-quản-lý-dữ-liệu-3-lớp-sao-lưu--chuyển-máy-tính)
-7. [Bảng Phím tắt Bàn phím](#7-bảng-phím-tắt-bàn-phím)
-8. [Xử lý sự cố thường gặp (FAQ)](#8-xử-lý-sự-cố-thường-gặp-faq)
+7. [Đẩy đồ thị lên Visualizer.coffee & Tải Ghost Curve cộng đồng](#7-đẩy-đồ-thị-lên-visualizercoffee--tải-ghost-curve-cộng-đồng)
+8. [Bảng Phím tắt Bàn phím](#8-bảng-phím-tắt-bàn-phím)
+9. [Xử lý sự cố thường gặp (FAQ)](#9-xử-lý-sự-cố-thường-gặp-faq)
 
 ---
 
@@ -141,7 +142,28 @@ Tại mục **🛡️ Lưu Trữ & Phần Cứng**, khi cân đang kết nối B
 
 ---
 
-## 7. Bảng Phím tắt Bàn phím
+## 7. Đẩy đồ thị lên Visualizer.coffee & Tải Ghost Curve cộng đồng
+
+Phần mềm hỗ trợ đồng bộ **2 chiều** trực tiếp với nền tảng phân tích & chia sẻ đồ thị cà phê hàng đầu thế giới **[visualizer.coffee](https://visualizer.coffee)** (xuất chuẩn định dạng `DecentJson v2` gồm đầy đủ Đường cong Khối lượng, Tốc độ dòng chảy, Hạt cà phê, Nhà rang, Máy xay, Cỡ xay, TDS/EY%, Điểm số 0–100 và bảng Radar hương vị).
+
+### Cách 1: Đẩy tự động / 1-Click trực tiếp qua API
+1. Vào mục **🛡️ Lưu Trữ & Phần Cứng** → Kéo xuống khung **☁️ Kết nối & Đẩy đồ thị lên Visualizer.coffee**.
+2. Điền **Email** và **Mật khẩu** tài khoản Visualizer.coffee của bạn (hoặc Personal Bearer Token) → Bấm **`💾 Lưu cấu hình Visualizer`**.
+   * Nếu muốn mỗi lần pha xong lưu nhật ký là tự đẩy lên mây luôn, bạn tích thêm ô **`☑ Tự động đẩy lên Visualizer.coffee ngay sau khi Lưu Nhật ký`**.
+3. Trong mục **📖 Nhật Ký & Phân Tích**, chọn bất kỳ mẻ pha nào và bấm nút vàng **`☁️ Đẩy lên Visualizer`**:
+   * Chỉ sau 1–2 giây, đồ thị sẽ có mặt trên Visualizer.coffee và lưu lại nút xanh **`🔗 Xem trên Visualizer ↗`** ngay trên mẻ pha đó để bạn bấm mở hoặc gửi link khoe bạn bè!
+
+### Cách 2: Xuất file `.JSON` để kéo-thả thủ công (Không cần đăng nhập trong App)
+* Tại chi tiết mẻ pha trong **📖 Nhật Ký & Phân Tích**, bấm nút **`⬇ File .JSON`**.
+* Mở trang `https://visualizer.coffee` trên trình duyệt, kéo file `visualizer_brew_....json` vừa tải thả thẳng vào trang web là đồ thị hiện lên ngay lập tức!
+
+### Tính năng ngược lại: Lấy đồ thị của Cao thủ trên Visualizer về làm Đường cong mẫu (Ghost Curve)
+* Ở màn hình **☕ Quầy Pha Trực Tiếp**, phía trên góc phải đồ thị có nút **`☁️ Lấy Ghost từ Visualizer`**.
+* Bạn chỉ cần copy bất kỳ đường link Shot công khai nào trên Visualizer (dạng `https://visualizer.coffee/shots/xxxxxxxx-xxxx-...`) dán vào đó → Phần mềm sẽ tải toàn bộ đường cong Khối lượng & Flow của shot đó về hiển thị thành đường nét đứt màu tím trên màn hình cân để bạn rót bám theo!
+
+---
+
+## 8. Bảng Phím tắt Bàn phím
 
 Khi đang ở màn hình **Quầy Pha Trực Tiếp** (và con trỏ chuột không đặt trong ô nhập chữ), bạn có thể điều khiển nhanh bằng bàn phím mà không cần dùng chuột:
 
@@ -156,7 +178,7 @@ Khi đang ở màn hình **Quầy Pha Trực Tiếp** (và con trỏ chuột kh�
 
 ---
 
-## 8. Xử lý sự cố thường gặp (FAQ)
+## 9. Xử lý sự cố thường gặp (FAQ)
 
 1. **Bấm "Kết nối BLE" nhưng danh sách quét trống trơn, không thấy cân?**
    * Kiểm tra xem điện thoại cạnh bạn có đang mở App Timemore (hoặc tự động bắt cân ngầm) không → hãy tắt Bluetooth điện thoại rồi bật lại cân.

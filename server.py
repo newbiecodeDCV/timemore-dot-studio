@@ -5,11 +5,13 @@ Lưu trữ bền vững 100% trên ổ cứng bằng SQLite3 (WAL mode) + Tự �
 Không phụ thuộc bất kỳ thư viện ngoài nào (chỉ dùng Python Standard Library).
 """
 
+import base64
 import datetime
 import http.server
 import json
 import os
 import pathlib
+import re
 import shutil
 import socketserver
 import sqlite3
@@ -17,6 +19,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import webbrowser
@@ -347,6 +350,125 @@ def import_full_bundle(bundle: dict):
     return write_atomic_backup()
 
 
+def upload_to_visualizer_api(payload: dict):
+    """Đẩy dữ liệu đồ thị chuẩn DecentJson v2 lên https://visualizer.coffee/api/shots/upload."""
+    shot_payload = payload.get("shotPayload")
+    if not isinstance(shot_payload, dict):
+        raise ValueError("Thiếu dữ liệu đồ thị shotPayload")
+
+    token = str(payload.get("token") or "").strip()
+    email = str(payload.get("email") or "").strip()
+    password = str(payload.get("password") or "").strip()
+
+    if token:
+        auth_header = f"Bearer {token}"
+    elif email and password:
+        b64 = base64.b64encode(f"{email}:{password}".encode("utf-8")).decode("ascii")
+        auth_header = f"Basic {b64}"
+    else:
+        raise ValueError("Vui lòng nhập Email + Mật khẩu (hoặc API Token) của Visualizer.coffee trong mục Lưu Trữ & Phần Cứng!")
+
+    raw_bytes = json.dumps(shot_payload, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(
+        "https://visualizer.coffee/api/shots/upload",
+        data=raw_bytes,
+        method="POST",
+        headers={
+            "Authorization": auth_header,
+            "Content-Type": "application/json; charset=utf-8",
+            "Accept": "application/json",
+            "User-Agent": "TimemoreCoffeeOS-LocalStudio/1.0",
+        },
+    )
+
+    try:
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            resp_data = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as err:
+        err_body = err.read().decode("utf-8", errors="replace")
+        try:
+            err_msg = json.loads(err_body).get("error") or err_body
+        except Exception:
+            err_msg = err_body or f"HTTP {err.code}"
+        if err.code == 401:
+            raise ValueError("Sai Email, Mật khẩu hoặc Token của Visualizer.coffee (HTTP 401)!")
+        raise ValueError(f"Visualizer từ chối tải lên ({err.code}): {err_msg}")
+    except urllib.error.URLError as err:
+        raise ValueError(f"Không kết nối được tới visualizer.coffee: {err.reason}")
+
+    shot_id = resp_data.get("id")
+    if not shot_id:
+        raise ValueError(f"Phản hồi không có ID từ Visualizer: {resp_data}")
+
+    vis_url = f"https://visualizer.coffee/shots/{shot_id}"
+    brew_id = str(payload.get("brewId") or "").strip()
+    state = None
+
+    if brew_id:
+        with get_conn() as conn:
+            row = conn.execute(
+                "SELECT payload FROM collections WHERE collection = 'brews' AND item_id = ?",
+                (brew_id,),
+            ).fetchone()
+            if row:
+                brew = json.loads(row[0])
+                brew["visualizerId"] = shot_id
+                brew["visualizerUrl"] = vis_url
+                ts = now_iso()
+                brew["updatedAt"] = ts
+                conn.execute(
+                    "INSERT OR REPLACE INTO collections VALUES ('brews', ?, ?, ?)",
+                    (brew_id, ts, json.dumps(brew, ensure_ascii=False)),
+                )
+                conn.commit()
+        state = write_atomic_backup()
+
+    return {"shotId": shot_id, "url": vis_url, "state": state}
+
+
+def fetch_ghost_from_visualizer(url_or_id: str):
+    """Tải đường cong Khối lượng & Flow từ một link public trên visualizer.coffee/shots/<uuid>."""
+    s = str(url_or_id or "").strip()
+    m = re.search(r"([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})", s)
+    if not m:
+        raise ValueError("Link hoặc ID shot Visualizer không đúng định dạng UUID!")
+    shot_id = m.group(1)
+
+    req = urllib.request.Request(
+        f"https://visualizer.coffee/api/shots/{shot_id}/download",
+        headers={"Accept": "application/json", "User-Agent": "TimemoreCoffeeOS-LocalStudio/1.0"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            raw = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as err:
+        raise ValueError(f"Không tải được shot từ Visualizer (HTTP {err.code}). Hãy kiểm tra link public!")
+    except urllib.error.URLError as err:
+        raise ValueError(f"Lỗi mạng khi kết nối Visualizer: {err.reason}")
+
+    tf = raw.get("timeframe") or raw.get("elapsed") or []
+    data = raw.get("data") or {}
+    weights = data.get("espresso_weight") or raw.get("totals", {}).get("weight") or []
+    flows = (
+        data.get("espresso_flow_weight")
+        or data.get("espresso_flow")
+        or raw.get("flow", {}).get("by_weight")
+        or []
+    )
+    if not tf or (not weights and not flows):
+        raise ValueError("Shot này trên Visualizer không chứa dữ liệu cân (weight/flow)!")
+
+    curve = []
+    for i, t_val in enumerate(tf):
+        t_num = float(t_val)
+        w_num = float(weights[i]) if i < len(weights) and weights[i] is not None else (curve[-1]["w"] if curve else 0.0)
+        f_num = float(flows[i]) if i < len(flows) and flows[i] is not None else 0.0
+        curve.append({"t": round(t_num, 2), "w": round(max(0.0, w_num), 1), "f": round(max(0.0, f_num), 1)})
+
+    title = raw.get("profile_title") or "Visualizer Shot"
+    return {"shotId": shot_id, "title": title, "curve": curve}
+
+
 class StudioRequestHandler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(BASE_DIR), **kwargs)
@@ -449,6 +571,18 @@ class StudioRequestHandler(http.server.SimpleHTTPRequestHandler):
                 write_atomic_backup()
                 shutil.copy2(LATEST_JSON_PATH, BACKUP_DIR / snap_name)
                 self.send_json({"ok": True, "vault": list_backups_info()})
+                return
+            if parsed.path == "/api/visualizer/upload":
+                res = upload_to_visualizer_api(payload)
+                out = {"ok": True, "shotId": res["shotId"], "url": res["url"]}
+                if res["state"] is not None:
+                    out["state"] = res["state"]
+                    out["vault"] = list_backups_info()
+                self.send_json(out)
+                return
+            if parsed.path == "/api/visualizer/fetch_ghost":
+                res = fetch_ghost_from_visualizer(payload.get("urlOrId", ""))
+                self.send_json({"ok": True, **res})
                 return
             self.send_json({"ok": False, "error": "Unknown endpoint"}, 404)
         except Exception as exc:

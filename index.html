@@ -223,6 +223,7 @@
             </span>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button id="btnImportVisGhost" type="button" title="Dán link shot từ visualizer.coffee để tải đường cong mẫu về pha theo">☁️ Lấy Ghost từ Visualizer</button>
             <button id="btnPinGhost" type="button">Ghim làm Đường mẫu (Ghost)</button>
             <button id="btnClearGhost" type="button" style="display:none;">Xoá Ghost</button>
           </div>
@@ -372,6 +373,37 @@
           <pre id="bleRawLog" style="background:#080a0e;border:1px solid var(--border);border-radius:10px;padding:10px;font-size:0.74rem;height:165px;overflow-y:auto;color:#93a4bd;white-space:pre-wrap;">Sẵn sàng kết nối tới Timemore Black Mirror Dot...</pre>
         </div>
       </div>
+
+      <!-- Visualizer.coffee Cloud Integration Card -->
+      <div class="panel-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <h3>☁️ Kết nối &amp; Đẩy đồ thị lên Visualizer.coffee</h3>
+          <span id="visAccountBadge" class="badge blue">Chưa lưu tài khoản</span>
+        </div>
+        <p style="font-size:0.83rem;color:var(--text-soft);line-height:1.55;">
+          Hỗ trợ đẩy trực tiếp đồ thị Khối lượng, Tốc độ dòng chảy, Hạt cà phê, Cỡ máy xay, TDS/EY% và Điểm đánh giá lên <a href="https://visualizer.coffee" target="_blank" rel="noopener" style="color:var(--gold);">visualizer.coffee</a> qua API chính thức (chuẩn <code>DecentJson v2</code>), hoặc tải đường cong mẫu từ bất kỳ link Visualizer nào về máy để rót theo!
+        </p>
+        <div class="form-2col">
+          <div class="field-group">
+            <span>Email tài khoản Visualizer.coffee</span>
+            <input id="visEmailInput" type="email" placeholder="email@example.com" />
+          </div>
+          <div class="field-group">
+            <span>Mật khẩu Visualizer (Hoặc để trống nếu dùng Token bên dưới)</span>
+            <input id="visPassInput" type="password" placeholder="••••••••" />
+          </div>
+          <div class="field-group full">
+            <span>Hoặc OAuth / Personal Bearer Token (Tuỳ chọn nâng cao)</span>
+            <input id="visTokenInput" type="password" placeholder="Để trống nếu đã nhập Email + Mật khẩu ở trên" />
+          </div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+          <label style="display:inline-flex;align-items:center;gap:7px;font-size:0.83rem;color:var(--green);cursor:pointer;background:transparent;border:none;padding:0;">
+            <input type="checkbox" id="visAutoUploadChk" style="width:auto;" /> Tự động đẩy lên Visualizer.coffee ngay sau khi Lưu Nhật ký
+          </label>
+          <button id="btnSaveVisConfig" class="btn-gold" type="button">💾 Lưu cấu hình Visualizer</button>
+        </div>
+      </div>
     </section>
   </div>
 
@@ -484,9 +516,14 @@
         </div>
       </div>
 
-      <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:4px;">
-        <button id="cancelBrewModal" type="button">Huỷ</button>
-        <button id="confirmSaveBrew" class="btn-gold" type="button">💾 Lưu vĩnh viễn vào Nhật ký</button>
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-top:4px;">
+        <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.82rem;color:var(--blue);cursor:pointer;background:transparent;border:none;padding:0;">
+          <input type="checkbox" id="mPushVisualizer" style="width:auto;" /> ☁️ Đẩy luôn đồ thị lên Visualizer.coffee
+        </label>
+        <div style="display:flex;gap:10px;">
+          <button id="cancelBrewModal" type="button">Huỷ</button>
+          <button id="confirmSaveBrew" class="btn-gold" type="button">💾 Lưu vĩnh viễn vào Nhật ký</button>
+        </div>
       </div>
     </div>
   </div>

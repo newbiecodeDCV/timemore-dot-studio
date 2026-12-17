@@ -971,7 +971,213 @@ function renderAllViews() {
   renderBeansView();
   renderGearAndRecipesView();
   renderVaultBackups();
+  syncVisualizerSettingsUI();
   refreshLiveStudio();
+}
+
+// ============================================================================
+// VISUALIZER.COFFEE INTEGRATION (Parsers::DecentJson v2 exact schema)
+// ============================================================================
+function getVisualizerConfig() {
+  return appState.settings?.visualizer || {};
+}
+
+function hasVisualizerCreds() {
+  const cfg = getVisualizerConfig();
+  return Boolean(cfg.token || (cfg.email && cfg.password));
+}
+
+function syncVisualizerSettingsUI() {
+  const cfg = getVisualizerConfig();
+  if ($('visEmailInput')) $('visEmailInput').value = cfg.email || '';
+  if ($('visPassInput')) $('visPassInput').value = cfg.password || '';
+  if ($('visTokenInput')) $('visTokenInput').value = cfg.token || '';
+  if ($('visAutoUploadChk')) $('visAutoUploadChk').checked = Boolean(cfg.autoUpload);
+  if ($('visAccountBadge')) {
+    const ok = hasVisualizerCreds();
+    $('visAccountBadge').textContent = ok ? `Đã cấu hình (${cfg.email || 'API Token'})` : 'Chưa lưu tài khoản';
+    $('visAccountBadge').className = ok ? 'badge green' : 'badge blue';
+  }
+}
+
+function buildVisualizerPayload(brew) {
+  const bean = appState.beans.find((b) => b.id === brew.beanId) || null;
+  let unixTs = Math.floor(Date.now() / 1000);
+  if (brew.createdAt) {
+    const parsedMs = Date.parse(brew.createdAt.replace(' ', 'T'));
+    if (!isNaN(parsedMs)) unixTs = Math.floor(parsedMs / 1000);
+  }
+
+  // Lấy dữ liệu đồ thị thực tế (hoặc nội suy mượt nếu là mẻ nhập tay chưa có đồ thị cân)
+  let pts = Array.isArray(brew.curve) && brew.curve.length >= 2 ? brew.curve : [];
+  if (pts.length < 2) {
+    const dur = Math.max(10, Number(brew.timeSec) || 60);
+    const totalW = Math.max(1, Number(brew.yieldWeight) || 36);
+    const avgF = Number((totalW / dur).toFixed(2));
+    pts = [];
+    for (let s = 0; s <= dur; s += 1) {
+      pts.push({ t: s, w: Number(((totalW * s) / dur).toFixed(1)), f: s === 0 || s === dur ? 0 : avgF });
+    }
+  }
+
+  // Bảo đảm mảng thời gian elapsed tăng đơn điệu chuẩn yêu cầu của Visualizer
+  const elapsed = [];
+  const weights = [];
+  const flows = [];
+  const temps = [];
+  const baseTemp = Number(brew.temp) || 92.0;
+  let lastT = -0.01;
+  for (const p of pts) {
+    let t = Number(p.t) || 0;
+    if (t <= lastT) t = Number((lastT + 0.05).toFixed(2));
+    lastT = t;
+    elapsed.push(t);
+    weights.push(Number(Math.max(0, Number(p.w) || 0).toFixed(2)));
+    flows.push(Number(Math.max(0, Number(p.f) || 0).toFixed(2)));
+    temps.push(baseTemp);
+  }
+
+  // Gộp hương vị & điểm cảm quan 6 trục vào Markdown Notes hiển thị cực đẹp trên Visualizer
+  const noteParts = [];
+  if (brew.notes) noteParts.push(brew.notes);
+  if (brew.flavors?.length) noteParts.push(`**Hương vị:** ${brew.flavors.join(', ')}`);
+  if (brew.sensory) {
+    const s = brew.sensory;
+    noteParts.push(
+      `**Radar 6 trục:** Hương ${s.aroma}/10 • Chua ${s.acidity}/10 • Ngọt ${s.sweetness}/10 • Body ${s.body}/10 • Hậu vị ${s.aftertaste}/10 • Cân bằng ${s.balance}/10`
+    );
+  }
+  if (brew.pours?.length) {
+    noteParts.push(
+      `**Các đợt rót:** ` + brew.pours.map((pr) => `Đợt ${pr.index}: +${pr.addedGrams}g (${pr.avgFlow}g/s)`).join(' | ')
+    );
+  }
+
+  const beanMetaNotes = [bean?.origin, bean?.variety, bean?.process, bean?.notes].filter(Boolean).join(' • ');
+  const enjoyment100 = Math.min(100, Math.max(10, Math.round((Number(brew.rating) || 4) * 20)));
+  const profileTitle = `${brew.recipeName || brew.method?.toUpperCase() || 'Brew'} (${brew.brewerName || 'Timemore Dot'})`;
+
+  return {
+    version: 2,
+    timestamp: unixTs,
+    clock: unixTs,
+    elapsed,
+    totals: {
+      weight: weights,
+      water_dispensed: weights
+    },
+    flow: {
+      flow: flows,
+      by_weight: flows
+    },
+    pressure: {
+      pressure: elapsed.map(() => 0.0)
+    },
+    temperature: {
+      basket: temps
+    },
+    profile: {
+      title: profileTitle,
+      notes: noteParts.join('\n\n')
+    },
+    app: {
+      app_name: 'Timemore CoffeeOS Studio',
+      app_version: '2.0',
+      data: {
+        settings: {
+          profile_title: profileTitle,
+          beverage_type: brew.method === 'espresso' ? 'espresso' : 'pourover',
+          bean_brand: bean?.roaster || 'Specialty Roaster',
+          bean_type: brew.beanName || bean?.name || 'Specialty Coffee',
+          roast_level: bean?.roastLevel || '',
+          roast_date: bean?.roastDate || '',
+          bean_notes: beanMetaNotes,
+          grinder_model: brew.grinderName || '',
+          grinder_setting: brew.grindSize || '',
+          grinder_dose_weight: String(brew.dose || 15),
+          bean_weight: String(brew.dose || 15),
+          drink_weight: String(brew.yieldWeight || 0),
+          drink_tds: brew.tds ? String(brew.tds) : '',
+          drink_ey: brew.ey ? String(brew.ey) : '',
+          espresso_enjoyment: String(enjoyment100),
+          espresso_notes: noteParts.join('\n\n')
+        }
+      }
+    }
+  };
+}
+
+window.downloadVisualizerJson = function(brewId) {
+  const brew = appState.brews.find((b) => b.id === brewId);
+  if (!brew) return;
+  const payload = buildVisualizerPayload(brew);
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `visualizer_${brew.id}.json`;
+  a.click();
+};
+
+window.uploadBrewToVisualizer = async function(brewId, silent = false) {
+  const brew = appState.brews.find((b) => b.id === brewId);
+  if (!brew) return;
+  if (!backendOnline) {
+    alert('Hãy chạy phần mềm qua ./start.sh hoặc start_windows.bat để đẩy trực tiếp lên Visualizer.coffee (hoặc bấm nút tải file .JSON để kéo-thả lên web visualizer.coffee)!');
+    return;
+  }
+  const cfg = getVisualizerConfig();
+  if (!hasVisualizerCreds()) {
+    if (!silent) {
+      alert('Bạn chưa nhập tài khoản Visualizer.coffee! Hệ thống sẽ chuyển bạn tới mục "Lưu Trữ & Phần Cứng" để điền Email + Mật khẩu Visualizer (chỉ cần nhập 1 lần).');
+      switchView('viewVault');
+      $('visEmailInput')?.focus();
+    }
+    return;
+  }
+
+  try {
+    const shotPayload = buildVisualizerPayload(brew);
+    const res = await apiCall('/api/visualizer/upload', {
+      email: cfg.email || '',
+      password: cfg.password || '',
+      token: cfg.token || '',
+      brewId: brew.id,
+      shotPayload
+    });
+    if (res.state) {
+      appState = res.state;
+      vaultInfo = res.vault;
+      await idbSaveState(appState);
+      updateVaultIndicators();
+      renderAllViews();
+    }
+    if (!silent) {
+      if (confirm(`🎉 Đã đẩy đồ thị lên Visualizer.coffee thành công!\n\nLink: ${res.url}\n\nBạn có muốn mở xem đồ thị trên Visualizer ngay không?`)) {
+        window.open(res.url, '_blank', 'noopener');
+      }
+    }
+  } catch (err) {
+    alert('Không thể đẩy lên Visualizer.coffee:\n' + err.message);
+  }
+};
+
+async function importGhostFromVisualizer() {
+  const urlOrId = prompt('Dán đường link Shot công khai trên Visualizer.coffee (VD: https://visualizer.coffee/shots/xxxxxxxx-xxxx-...):');
+  if (!urlOrId?.trim()) return;
+  if (!backendOnline) {
+    alert('Cần chạy qua ./start.sh hoặc start_windows.bat để tải trực tiếp từ Visualizer!');
+    return;
+  }
+  try {
+    const res = await apiCall('/api/visualizer/fetch_ghost', { urlOrId: urlOrId.trim() });
+    ghostPoints = res.curve;
+    localStorage.setItem('timemore_ghost_curve', JSON.stringify(ghostPoints));
+    syncGhostControls();
+    drawLiveChart();
+    alert(`Đã tải Đường cong mẫu "${res.title}" (${res.curve.length} điểm dữ liệu) từ Visualizer.coffee!`);
+  } catch (err) {
+    alert('Lỗi tải Ghost Curve: ' + err.message);
+  }
 }
 
 function populatePrepDropdowns() {
@@ -1097,6 +1303,7 @@ function renderJournalView() {
         ${b.grindSize ? `<span class="badge">⚙️ ${b.grindSize}</span>` : ''}
         <span class="badge">🌡 ${b.temp || 92}°C</span>
         ${b.ey ? `<span class="badge green">EY ${b.ey}%</span>` : ''}
+        ${b.visualizerUrl ? `<span class="badge blue">☁️ Visualizer</span>` : ''}
       </div>
       ${(b.flavors && b.flavors.length) ? `<div class="flavor-chips">${b.flavors.map((f) => `<span class="flavor-chip">${f}</span>`).join('')}</div>` : ''}
       ${b.notes ? `<div style="font-size:0.8rem;color:var(--muted);">"${b.notes}"</div>` : ''}
@@ -1130,8 +1337,13 @@ function renderSelectedBrewInspector() {
           <strong style="font-size:1.02rem;color:var(--text);">${brew.beanName}</strong>
           <div style="font-size:0.78rem;color:var(--muted);">${brew.grinderName || ''} ${brew.grindSize ? `(${brew.grindSize})` : ''} • ${brew.brewerName || ''}</div>
         </div>
-        <div style="display:flex;gap:6px;">
-          ${brew.curve?.length > 2 ? `<button type="button" class="btn-purple" onclick="applyBrewAsGhost('${brew.id}')">Đặt Ghost Curve</button>` : ''}
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          ${brew.visualizerUrl
+            ? `<a href="${brew.visualizerUrl}" target="_blank" rel="noopener" class="badge green" style="text-decoration:none;padding:6px 10px;">🔗 Xem trên Visualizer ↗</a>`
+            : ''}
+          <button type="button" class="btn-gold" onclick="uploadBrewToVisualizer('${brew.id}')" title="Đẩy trực tiếp đồ thị này lên tài khoản Visualizer.coffee">☁️ ${brew.visualizerUrl ? 'Đẩy lại Visualizer' : 'Đẩy lên Visualizer'}</button>
+          <button type="button" onclick="downloadVisualizerJson('${brew.id}')" title="Tải file JSON chuẩn Visualizer để kéo-thả thủ công lên visualizer.coffee">⬇ File .JSON</button>
+          ${brew.curve?.length > 2 ? `<button type="button" class="btn-purple" onclick="applyBrewAsGhost('${brew.id}')">Đặt Ghost</button>` : ''}
           <button type="button" class="btn-danger" onclick="deleteBrewEntry('${brew.id}')">Xoá</button>
         </div>
       </div>
@@ -1381,6 +1593,9 @@ function openBrewSaveModal(fromLive = true) {
   renderFlavorTagPicker();
   $('mTds').value = '';
   $('mNotes').value = '';
+  if ($('mPushVisualizer')) {
+    $('mPushVisualizer').checked = Boolean(getVisualizerConfig().autoUpload && hasVisualizerCreds());
+  }
   calcModalEY();
   drawSensoryRadar($('modalRadarCanvas'), getModalSensoryValues());
   $('brewModal').classList.add('open');
@@ -1537,6 +1752,7 @@ function bindEvents() {
   $('btnFinishLog').onclick = () => openBrewSaveModal(true);
 
   // Ghost Curve
+  $('btnImportVisGhost').onclick = importGhostFromVisualizer;
   $('btnPinGhost').onclick = () => {
     if (chartPoints.length < 3) { alert('Hãy rót hoặc chạy Demo để có đồ thị trước khi ghim Ghost Curve!'); return; }
     ghostPoints = [...chartPoints];
@@ -1611,6 +1827,10 @@ function bindEvents() {
     $('brewModal').classList.remove('open');
     playChime(1046, 150, 1318);
     switchView('viewJournal');
+
+    if ($('mPushVisualizer')?.checked) {
+      await window.uploadBrewToVisualizer(entry.id, false);
+    }
   };
 
   // Journal filters
@@ -1757,6 +1977,27 @@ function bindEvents() {
   };
 
   // Scale Hardware buttons
+  $('btnSaveVisConfig').onclick = async () => {
+    const nextSettings = {
+      ...(appState.settings || {}),
+      visualizer: {
+        email: $('visEmailInput').value.trim(),
+        password: $('visPassInput').value,
+        token: $('visTokenInput').value.trim(),
+        autoUpload: $('visAutoUploadChk').checked
+      }
+    };
+    appState.settings = nextSettings;
+    if (backendOnline) {
+      const res = await apiCall('/api/settings', { settings: nextSettings });
+      appState = res.state;
+      vaultInfo = res.vault;
+    }
+    await idbSaveState(appState);
+    syncVisualizerSettingsUI();
+    alert('Đã lưu cấu hình tài khoản Visualizer.coffee an toàn trên máy!');
+  };
+
   $('btnHwGram').onclick = () => sendBleFrame(buildTimemoreFrame(0x03, 0x06, [0x00]), 'UNIT_GRAM');
   $('btnHwOz').onclick = () => sendBleFrame(buildTimemoreFrame(0x03, 0x06, [0x01]), 'UNIT_OZ');
   $('btnHwInfo').onclick = () => {
