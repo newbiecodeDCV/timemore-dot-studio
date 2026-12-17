@@ -263,7 +263,7 @@ button.btn-purple {
   border-radius: var(--radius-lg);
   padding: 14px 16px;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
   gap: 10px;
   align-items: end;
 }

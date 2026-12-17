@@ -60,8 +60,11 @@ Cân **Timemore Black Mirror Dot (`TES017`)** sử dụng chuẩn **Bluetooth Lo
 ## 3. Quy trình pha chế hàng ngày trên Quầy Pha Trực Tiếp
 
 Trước khi pha, trên **Thanh chuẩn bị** ở đầu trang, bạn chọn:
-* **Hạt cà phê** → Phần mềm sẽ **tự động điền lại Cỡ máy xay & Nhiệt độ nước từng được chấm điểm cao nhất** ở những mẻ trước của túi hạt đó!
-* Kiểm tra lại **Lượng cà phê bột (`Dose`, VD: `15g`)** và **Công thức dẫn rót**.
+* **Hạt cà phê** → Phần mềm sẽ **tự động điền lại Cỡ máy xay, Nhiệt độ nước & Tỉ lệ `1:X` từng được chấm điểm cao nhất** ở những mẻ trước của túi hạt đó!
+* **Dụng cụ / Máy pha** và **Nguồn nước pha** được tách thành 2 ô độc lập rõ ràng.
+* **Tỉ lệ `1:X` & Công thức bước (Hoàn toàn Tuỳ chọn - Optional):**
+  * Mặc định phần mềm để **`✨ Không dùng công thức (Tự chỉnh tỉ lệ / Tự do)`** — rất hợp khi pha **Espresso** (mỗi loại hạt bạn gõ trực tiếp tỉ lệ `1:1.8`, `1:2.0`, `1:2.5` vào ô **`Tỉ lệ 1:X`**, hoặc xoá trống ô tỉ lệ nếu muốn chiết xuất hoàn toàn tự do không báo mốc!).
+  * Khi pha **Pour-Over**, bạn có thể để tự do hoặc bấm chọn 1 công thức dẫn bước (*Tetsu 4:6*, *Hoffmann*, *V60 3 đợt*...) nếu muốn chia đồng hồ nhắc từng giai đoạn rót.
 
 ### A. Quy trình pha Pour-Over (V60 / Kalita / Origami)
 1. Chọn chế độ **`Pour-Over Pro (Auto-Start & Dẫn bước)`**.

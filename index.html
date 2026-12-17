@@ -48,7 +48,7 @@
         <span id="navBeansCount" class="nav-count">0</span>
       </button>
       <button class="nav-item" data-view="viewGear" type="button">
-        <span>⚙️ Dụng Cụ &amp; Công Thức</span>
+        <span>⚙️ Dụng Cụ • Nước • Công Thức</span>
       </button>
       <button class="nav-item" data-view="viewVault" type="button">
         <span>🛡️ Lưu Trữ &amp; Phần Cứng</span>
@@ -86,7 +86,7 @@
 
     <!-- ==================== 1. LIVE BREW STUDIO ==================== -->
     <section id="viewBrew" class="view-pane active">
-      <!-- Smart Bean / Gear / Recipe Selector -->
+      <!-- Smart Bean / Gear / Water / Optional Recipe Selector -->
       <div class="prep-bar">
         <div class="prep-field">
           <label><span>Hạt cà phê</span><span id="beanAgeHint" style="color:var(--gold);"></span></label>
@@ -96,23 +96,28 @@
           <label><span>Máy xay &amp; Cỡ xay</span></label>
           <div style="display:flex;gap:6px;">
             <select id="prepGrinderSelect" style="flex:1.2;"></select>
-            <input id="prepGrindSetting" type="text" placeholder="24 clicks" style="flex:0.8;min-width:74px;" />
+            <input id="prepGrindSetting" type="text" placeholder="Cỡ xay" style="flex:0.8;min-width:68px;" />
           </div>
         </div>
         <div class="prep-field">
-          <label><span>Phễu / Máy &amp; Nước</span></label>
+          <label><span>Dụng cụ / Máy pha</span></label>
           <select id="prepBrewerSelect"></select>
         </div>
         <div class="prep-field">
-          <label><span>Công thức dẫn rót</span></label>
-          <select id="prepRecipeSelect"></select>
+          <label><span>Nguồn nước pha</span></label>
+          <select id="prepWaterSelect"></select>
         </div>
         <div class="prep-field">
-          <label><span>Cà phê bột (g) &amp; Nhiệt (°C)</span></label>
-          <div style="display:flex;gap:6px;">
-            <input id="prepDoseInput" type="number" value="15" min="1" max="200" step="0.5" style="width:50%;" />
-            <input id="prepTempInput" type="number" value="92" min="60" max="100" style="width:50%;" />
+          <label><span>Dose (g) • Tỉ lệ 1:X • °C</span></label>
+          <div style="display:flex;gap:5px;">
+            <input id="prepDoseInput" type="number" value="15" min="1" max="200" step="0.5" title="Lượng cà phê bột (g)" style="width:34%;" />
+            <input id="prepTargetRatio" type="number" value="16" min="0" max="50" step="0.1" placeholder="Tự do" title="Tỉ lệ mục tiêu 1:X (Xoá trống hoặc để 0 nếu muốn pha tự do không giới hạn)" style="width:34%;" />
+            <input id="prepTempInput" type="number" value="92" min="60" max="100" title="Nhiệt độ nước (°C)" style="width:32%;" />
           </div>
+        </div>
+        <div class="prep-field" id="prepRecipeField">
+          <label><span>Công thức bước</span><span style="color:var(--muted);font-weight:500;text-transform:none;">(Tuỳ chọn)</span></label>
+          <select id="prepRecipeSelect"></select>
         </div>
       </div>
 
@@ -292,26 +297,49 @@
       <div id="beansGrid" class="cards-grid"></div>
     </section>
 
-    <!-- ==================== 4. GEAR & CUSTOM RECIPES ==================== -->
+    <!-- ==================== 4. GEAR, WATER & OPTIONAL RECIPES ==================== -->
     <section id="viewGear" class="view-pane">
-      <div class="journal-layout">
-        <!-- Custom Recipes -->
+      <div class="cards-grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr));">
+        <!-- 1. Grinders -->
         <div class="panel-card">
           <div style="display:flex;justify-content:space-between;align-items:center;">
-            <h3>Bộ Công Thức Dẫn Rót (Recipes)</h3>
-            <button id="btnAddRecipe" class="btn-gold" type="button">+ Tạo công thức mới</button>
+            <h3>⚙️ Máy xay (Grinders)</h3>
+            <button id="btnAddGrinder" type="button">+ Thêm máy xay</button>
           </div>
-          <div id="recipesList" style="display:flex;flex-direction:column;gap:10px;"></div>
+          <div id="grindersList" style="display:flex;flex-direction:column;gap:8px;"></div>
         </div>
 
-        <!-- Grinders, Brewers & Water -->
+        <!-- 2. Brewers / Espresso Machines -->
         <div class="panel-card">
           <div style="display:flex;justify-content:space-between;align-items:center;">
-            <h3>Máy xay, Phễu pha &amp; Nguồn nước</h3>
-            <button id="btnAddGear" type="button">+ Thêm dụng cụ</button>
+            <h3>☕ Phễu lọc &amp; Máy pha (Brewers)</h3>
+            <button id="btnAddBrewer" type="button">+ Thêm dụng cụ</button>
           </div>
-          <div id="gearList" style="display:flex;flex-direction:column;gap:8px;"></div>
+          <div id="brewersList" style="display:flex;flex-direction:column;gap:8px;"></div>
         </div>
+
+        <!-- 3. Water Profiles (Separated!) -->
+        <div class="panel-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <h3>💧 Nguồn nước pha (Water)</h3>
+            <button id="btnAddWater" type="button">+ Thêm nguồn nước</button>
+          </div>
+          <div id="watersList" style="display:flex;flex-direction:column;gap:8px;"></div>
+        </div>
+      </div>
+
+      <!-- 4. Optional Multi-step Pour Recipes -->
+      <div class="panel-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <div>
+            <h3>📋 Thư viện Công thức dẫn rót theo bước (Tuỳ chọn cho Pour-Over)</h3>
+            <div style="font-size:0.8rem;color:var(--muted);margin-top:2px;">
+              Chỉ dùng khi bạn muốn chia nhiều đợt rót có đồng hồ nhắc mốc — còn khi pha Espresso hoặc rót tự do bạn chỉ cần chọn <em>"Không dùng công thức"</em> ở Quầy Pha.
+            </div>
+          </div>
+          <button id="btnAddRecipe" class="btn-gold" type="button">+ Tạo công thức dẫn bước</button>
+        </div>
+        <div id="recipesList" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:10px;"></div>
       </div>
     </section>
 
@@ -421,14 +449,14 @@
           <select id="mBean"></select>
         </div>
         <div class="field-group">
-          <span>Phương pháp &amp; Công thức</span>
+          <span>Phương pháp &amp; Công thức (Tuỳ chọn)</span>
           <div style="display:flex;gap:6px;">
             <select id="mMethod" style="flex:1;">
               <option value="pourover">Pour-Over</option>
               <option value="espresso">Espresso</option>
               <option value="manual">Thủ công</option>
             </select>
-            <input id="mRecipeName" type="text" placeholder="Tên công thức" style="flex:1.2;" />
+            <input id="mRecipeName" type="text" placeholder="Tự do / Không công thức" style="flex:1.2;" />
           </div>
         </div>
 
@@ -440,10 +468,11 @@
           </div>
         </div>
         <div class="field-group">
-          <span>Phễu / Máy pha &amp; Nhiệt độ (°C)</span>
+          <span>Dụng cụ pha • Nguồn nước • Nhiệt (°C)</span>
           <div style="display:flex;gap:6px;">
-            <select id="mBrewer" style="flex:1.3;"></select>
-            <input id="mTemp" type="number" value="92" style="flex:0.7;" />
+            <select id="mBrewer" style="flex:1.1;"></select>
+            <select id="mWater" style="flex:1.1;"></select>
+            <input id="mTemp" type="number" value="92" style="flex:0.65;min-width:58px;" />
           </div>
         </div>
 

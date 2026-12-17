@@ -626,11 +626,13 @@ async function toggleBleConnection() {
 // ============================================================================
 function getSelectedRecipe() {
   const id = $('prepRecipeSelect').value;
-  return appState.recipes.find((r) => r.id === id) || appState.recipes[0] || null;
+  if (!id) return null; // Chế độ Không dùng công thức (Optional)
+  return appState.recipes.find((r) => r.id === id) || null;
 }
 
 function refreshLiveStudio() {
-  const dose = Math.max(1, parseFloat($('prepDoseInput').value) || 15);
+  const dose = Math.max(0.5, parseFloat($('prepDoseInput').value) || 15);
+  const customRatio = parseFloat($('prepTargetRatio').value);
   const dispW = Math.abs(currentWeight) < 0.05 ? 0.0 : currentWeight;
   const sec = getTimerSeconds();
 
@@ -638,8 +640,11 @@ function refreshLiveStudio() {
   $('valFlow').textContent = currentFlow.toFixed(1);
   $('valPeakFlow').textContent = peakFlow.toFixed(1);
   $('valTimer').textContent = formatMMSS(sec);
-  $('valRatio').textContent = `1 : ${dispW > 0 ? (dispW / dose).toFixed(1) : '0.0'}`;
+  $('valRatio').textContent = `1 : ${dispW > 0 ? (dispW / dose).toFixed(2).replace(/\.00$/, '.0').replace(/(\.\d)0$/, '$1') : '0.0'}`;
   $('valAvgFlow').textContent = `TB: ${sec > 0 && dispW > 0 ? (dispW / sec).toFixed(1) : '0.0'} g/s`;
+
+  // Chỉ hiển thị đếm "Đợt rót" khi ở chế độ Pour-Over
+  $('pourPulsesTag').style.display = workflowMode === 'pourover' ? 'inline' : 'none';
   $('pourPulsesTag').textContent = `Đợt rót nhận diện: ${pourPulses.length + (activePulse ? 1 : 0)}`;
 
   $('stableBadge').textContent = isStable ? '● Ổn định' : '◌ Đang dao động';
@@ -652,32 +657,87 @@ function refreshLiveStudio() {
   $('paceFillBar').style.width = `${Math.min(100, (currentFlow / maxScale) * 100).toFixed(1)}%`;
   if (currentFlow < 0.2) {
     $('paceFillBar').style.background = 'var(--blue)';
-    $('paceFeedback').textContent = 'Đang nghỉ / Chờ rót';
+    $('paceFeedback').textContent = workflowMode === 'espresso' ? 'Chờ dòng chảy' : 'Đang nghỉ / Chờ rót';
   } else if (currentFlow < sweetMin) {
     $('paceFillBar').style.background = 'var(--blue)';
-    $('paceFeedback').textContent = 'Dòng hơi chậm';
+    $('paceFeedback').textContent = 'Dòng chảy chậm';
   } else if (currentFlow <= sweetMax) {
     $('paceFillBar').style.background = 'var(--green)';
     $('paceFeedback').textContent = '✓ Tốc độ chuẩn!';
   } else {
     $('paceFillBar').style.background = 'var(--red)';
-    $('paceFeedback').textContent = '⚠ Rót hơi nhanh!';
+    $('paceFeedback').textContent = workflowMode === 'espresso' ? '⚠ Chảy hơi nhanh!' : '⚠ Rót hơi nhanh!';
   }
 
-  // Recipe Steps Timeline
   const rec = getSelectedRecipe();
   const box = $('stepsContainer');
 
-  if (workflowMode === 'manual' || !rec) {
+  // 1. Chế độ Thủ công
+  if (workflowMode === 'manual') {
     box.innerHTML = '';
-    $('valTargetWater').textContent = 'Chế độ tự do';
+    const hasGoal = !isNaN(customRatio) && customRatio > 0;
+    $('valTargetWater').textContent = hasGoal ? `Đích 1:${customRatio} → ${(dose * customRatio).toFixed(1)} g` : 'Pha tự do';
     $('coachText').textContent = swirlLocked
-      ? '🔒 Đang KHOÁ LẮC PHỄU — Nhấn [P] sau khi đặt phễu xuống để tiếp tục vẽ đồ thị'
+      ? '🔒 Đang KHOÁ LẮC PHỄU — Nhấn [P] sau khi đặt xuống để tiếp tục vẽ đồ thị'
       : 'Chế độ Thủ công — [Space] Tare • [S] Bấm giờ • [R] Reset';
     return;
   }
 
-  const totalWater = Math.round(dose * (rec.ratio || (workflowMode === 'espresso' ? 2 : 16)));
+  // 2. Khi KHÔNG chọn Công thức bước (Mặc định của Espresso & Tuỳ chọn Rót tự do của Pour-Over)
+  if (!rec) {
+    const hasTarget = !isNaN(customRatio) && customRatio > 0;
+    const goalG = hasTarget ? Number((dose * customRatio).toFixed(1)) : 0;
+    $('valTargetWater').textContent = hasTarget ? `Đích (1:${customRatio}): ${goalG} g` : 'Tự do (Không giới hạn)';
+
+    if (hasTarget) {
+      const pct = Math.min(100, Math.max(0, (dispW / goalG) * 100));
+      const done = dispW >= goalG - 0.2;
+      if (done && lastStepChimed < 1) {
+        lastStepChimed = 1;
+        playChime(1046, 200, 1318);
+      }
+      const actionWord = workflowMode === 'espresso' ? 'Chiết xuất Espresso' : 'Rót tự do theo tỉ lệ';
+      box.innerHTML = `
+        <div class="step-box ${done ? 'done' : 'active'}">
+          <div class="fill" style="width:${pct.toFixed(1)}%"></div>
+          <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;">
+            <strong>${actionWord} (Tỉ lệ 1 : ${customRatio})</strong>
+            <span>Đích: <strong>${goalG}g</strong> ${done ? '✓ Đã đạt!' : `(Còn ${(goalG - dispW).toFixed(1)}g)`}</span>
+          </div>
+        </div>`;
+    } else {
+      box.innerHTML = '';
+    }
+
+    if (swirlLocked) {
+      $('coachText').textContent = '🔒 Đang KHOÁ LẮC PHỄU — Nhấn [P] khi đặt lại phễu xuống cân';
+    } else if (autoState === 'wait_cup') {
+      $('coachText').textContent = '1️⃣ Đặt tách Espresso (> 15g) lên cân — Hệ thống sẽ tự động Tare về 0!';
+    } else if (autoState === 'stabilizing_cup') {
+      $('coachText').textContent = '⏳ Đang chờ tách đứng yên ổn định để tự động Tare...';
+    } else if (autoState === 'armed_drop') {
+      $('coachText').textContent = workflowMode === 'espresso'
+        ? '2️⃣ Đã Tare tách! Bật máy pha — Đồng hồ tự đếm ngay giọt Espresso đầu tiên!'
+        : '2️⃣ Đã Tare! Bắt đầu rót nước — Đồng hồ sẽ tự động chạy ngay khi rót!';
+    } else if (hasTarget && dispW >= goalG - 0.2) {
+      $('coachText').textContent = workflowMode === 'espresso'
+        ? `✅ Đạt đích ${goalG}g (1:${customRatio})! Cân sẽ tự chốt thời gian khi dòng chảy dừng.`
+        : `🎉 Đã rót đủ ${goalG}g (1:${customRatio})! Chờ nước rút hết rồi bấm "LƯU NHẬT KÝ".`;
+    } else if (workflowMode === 'espresso') {
+      $('coachText').textContent = hasTarget
+        ? `Chiết xuất Espresso (${dose}g → ${goalG}g, tỉ lệ 1:${customRatio}) • Còn ${(goalG - dispW).toFixed(1)}g`
+        : 'Chiết xuất Espresso tự do — Nhấn [A] để bật Auto-Tare tách & Tự đếm/dừng giờ';
+    } else {
+      $('coachText').textContent = hasTarget
+        ? `Rót tự do theo đích 1:${customRatio} (${goalG}g) — Bạn có thể đổi tỉ lệ ở ô "Tỉ lệ 1:X" hoặc xoá trống`
+        : 'Rót tự do không áp công thức — Nhấn [A] để tự đếm giờ khi bắt đầu rót';
+    }
+    return;
+  }
+
+  // 3. Khi người dùng CHỦ ĐỘNG chọn 1 Công thức dẫn bước (VD: Tetsu 4:6, Hoffmann, V60 3 đợt...)
+  const ratioToUse = (!isNaN(customRatio) && customRatio > 0) ? customRatio : (rec.ratio || 16);
+  const totalWater = Math.round(dose * ratioToUse);
   $('valTargetWater').textContent = `Mục tiêu: ${totalWater} g`;
 
   const steps = rec.steps || [];
@@ -710,18 +770,14 @@ function refreshLiveStudio() {
 
   if (swirlLocked) {
     $('coachText').textContent = '🔒 Đang KHOÁ LẮC PHỄU (Không ghi nhiễu đồ thị) — Nhấn [P] khi đặt lại phễu';
-  } else if (autoState === 'wait_cup') {
-    $('coachText').textContent = '1️⃣ Hãy đặt tách Espresso (> 15g) lên cân — Hệ thống sẽ tự động Tare về 0!';
-  } else if (autoState === 'stabilizing_cup') {
-    $('coachText').textContent = '⏳ Đang chờ tách đứng yên ổn định để tự động Tare...';
   } else if (autoState === 'armed_drop') {
-    $('coachText').textContent = '2️⃣ Đã Tare & Sẵn sàng! Bắt đầu rót / chiết xuất để đồng hồ tự động chạy!';
+    $('coachText').textContent = `Đã chọn "${rec.name}" & Tare về 0 — Bắt đầu rót bước 1 để đồng hồ tự chạy!`;
   } else if (activeIdx >= steps.length && steps.length > 0) {
-    $('coachText').textContent = `🎉 Đã đạt đủ ${totalWater}g (${rec.name})! Chờ chiết xuất xong và bấm "LƯU NHẬT KÝ".`;
+    $('coachText').textContent = `🎉 Hoàn tất ${totalWater}g theo "${rec.name}"! Chờ chiết xuất xong và bấm "LƯU NHẬT KÝ".`;
   } else if (steps[activeIdx]) {
     const cur = steps[activeIdx];
     const goal = Math.round(dose * cur.ratioEnd);
-    $('coachText').textContent = `${cur.label} → Rót tới ${goal}g (Còn ${(goal - dispW).toFixed(1)}g) • ${cur.cue || ''}`;
+    $('coachText').textContent = `${cur.label} → Tới ${goal}g (Còn ${(goal - dispW).toFixed(1)}g) • ${cur.cue || ''}`;
   }
 }
 
@@ -1040,6 +1096,7 @@ function buildVisualizerPayload(brew) {
   // Gộp hương vị & điểm cảm quan 6 trục vào Markdown Notes hiển thị cực đẹp trên Visualizer
   const noteParts = [];
   if (brew.notes) noteParts.push(brew.notes);
+  if (brew.waterName) noteParts.push(`**Nguồn nước:** ${brew.waterName}`);
   if (brew.flavors?.length) noteParts.push(`**Hương vị:** ${brew.flavors.join(', ')}`);
   if (brew.sensory) {
     const s = brew.sensory;
@@ -1188,21 +1245,48 @@ function populatePrepDropdowns() {
   ).join('') || '<option value="">-- Chưa có hạt --</option>';
   if (prevBean && activeBeans.some((b) => b.id === prevBean)) $('prepBeanSelect').value = prevBean;
 
+  // 1. Máy xay (Grinders)
   const grinders = appState.gear.filter((g) => g.category === 'grinder');
   const prevGrinder = $('prepGrinderSelect').value;
-  $('prepGrinderSelect').innerHTML = grinders.map((g) => `<option value="${g.name}">${g.name}</option>`).join('');
-  if (prevGrinder) $('prepGrinderSelect').value = prevGrinder;
+  $('prepGrinderSelect').innerHTML =
+    grinders.map((g) => `<option value="${g.name}">${g.name}</option>`).join('') ||
+    '<option value="">-- Chưa thêm máy xay --</option>';
+  if (prevGrinder && grinders.some((g) => g.name === prevGrinder)) $('prepGrinderSelect').value = prevGrinder;
 
-  const brewers = appState.gear.filter((g) => g.category !== 'grinder');
+  // 2. Dụng cụ pha / Máy pha (Brewers - Tách riêng hoàn toàn khỏi Nước!)
+  const brewers = appState.gear.filter((g) => g.category === 'brewer');
   const prevBrewer = $('prepBrewerSelect').value;
-  $('prepBrewerSelect').innerHTML = brewers.map((g) => `<option value="${g.name}">${g.name}</option>`).join('');
-  if (prevBrewer) $('prepBrewerSelect').value = prevBrewer;
+  $('prepBrewerSelect').innerHTML =
+    brewers.map((g) => `<option value="${g.name}">${g.name}</option>`).join('') ||
+    '<option value="">-- Tuỳ chọn --</option>';
+  if (prevBrewer && brewers.some((g) => g.name === prevBrewer)) $('prepBrewerSelect').value = prevBrewer;
 
+  // 3. Nguồn nước pha (Water Profiles - Tách riêng!)
+  const waters = appState.gear.filter((g) => g.category === 'water');
+  const prevWater = $('prepWaterSelect').value;
+  $('prepWaterSelect').innerHTML =
+    '<option value="">-- Không chọn / Nước thường --</option>' +
+    waters.map((g) => `<option value="${g.name}">${g.name}</option>`).join('');
+  if (prevWater && waters.some((g) => g.name === prevWater)) $('prepWaterSelect').value = prevWater;
+  else if (!prevWater && waters[0]) $('prepWaterSelect').value = waters[0].name;
+
+  // 4. Công thức dẫn bước (LUÔN LÀ TUỲ CHỌN - Mặc định đầu tiên là "Không dùng công thức")
   const matchingRecipes = appState.recipes.filter((r) => workflowMode === 'manual' || r.method === workflowMode);
-  const recPool = matchingRecipes.length ? matchingRecipes : appState.recipes;
   const prevRec = $('prepRecipeSelect').value;
-  $('prepRecipeSelect').innerHTML = recPool.map((r) => `<option value="${r.id}">${r.name}</option>`).join('');
-  if (prevRec && recPool.some((r) => r.id === prevRec)) $('prepRecipeSelect').value = prevRec;
+  $('prepRecipeSelect').innerHTML =
+    '<option value="">✨ Không dùng công thức (Tự chỉnh tỉ lệ / Tự do)</option>' +
+    matchingRecipes.map((r) => `<option value="${r.id}">${r.name}</option>`).join('');
+
+  if (prevRec && matchingRecipes.some((r) => r.id === prevRec)) {
+    $('prepRecipeSelect').value = prevRec;
+  } else {
+    $('prepRecipeSelect').value = '';
+  }
+
+  // Ẩn bớt ô chọn công thức bước khi ở chế độ Manual để giao diện tối giản
+  if ($('prepRecipeField')) {
+    $('prepRecipeField').style.display = workflowMode === 'manual' ? 'none' : 'flex';
+  }
 
   updateSelectedBeanHints(false);
 }
@@ -1217,14 +1301,19 @@ function updateSelectedBeanHints(autoFillBestDialIn = true) {
   $('beanAgeHint').textContent = beanAgeBadgeText(bean.roastDate);
   $('beanStockHint').textContent = `Tồn túi hạt: ${bean.remainingWeight}g / ${bean.initialWeight}g`;
 
-  // Tự động gợi ý cỡ xay ngon nhất từng pha với túi hạt này!
+  // Tự động điền Cỡ xay, Nhiệt độ VÀ Tỉ lệ ngon nhất từng pha của đúng loại hạt này (theo phương pháp đang chọn)!
   if (autoFillBestDialIn) {
     const pastForBean = appState.brews
-      .filter((br) => br.beanId === bean.id && br.grindSize)
+      .filter((br) => br.beanId === bean.id && (workflowMode === 'manual' || br.method === workflowMode))
       .sort((a, b) => (b.rating || 0) - (a.rating || 0));
     if (pastForBean[0]) {
-      $('prepGrindSetting').value = pastForBean[0].grindSize;
-      if (pastForBean[0].temp) $('prepTempInput').value = pastForBean[0].temp;
+      const best = pastForBean[0];
+      if (best.grindSize) $('prepGrindSetting').value = best.grindSize;
+      if (best.temp) $('prepTempInput').value = best.temp;
+      if (best.dose > 0 && best.yieldWeight > 0 && !$('prepRecipeSelect').value) {
+        $('prepDoseInput').value = best.dose;
+        $('prepTargetRatio').value = Number((best.yieldWeight / best.dose).toFixed(1));
+      }
     }
   }
 }
@@ -1302,6 +1391,7 @@ function renderJournalView() {
         <span class="badge">⏱ ${formatMMSS(b.timeSec)}</span>
         ${b.grindSize ? `<span class="badge">⚙️ ${b.grindSize}</span>` : ''}
         <span class="badge">🌡 ${b.temp || 92}°C</span>
+        ${b.waterName ? `<span class="badge">💧 ${b.waterName}</span>` : ''}
         ${b.ey ? `<span class="badge green">EY ${b.ey}%</span>` : ''}
         ${b.visualizerUrl ? `<span class="badge blue">☁️ Visualizer</span>` : ''}
       </div>
@@ -1335,7 +1425,13 @@ function renderSelectedBrewInspector() {
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
         <div>
           <strong style="font-size:1.02rem;color:var(--text);">${brew.beanName}</strong>
-          <div style="font-size:0.78rem;color:var(--muted);">${brew.grinderName || ''} ${brew.grindSize ? `(${brew.grindSize})` : ''} • ${brew.brewerName || ''}</div>
+          <div style="font-size:0.78rem;color:var(--muted);">
+            ${[
+              brew.grinderName ? `⚙️ ${brew.grinderName}${brew.grindSize ? ` (${brew.grindSize})` : ''}` : '',
+              brew.brewerName ? `☕ ${brew.brewerName}` : '',
+              brew.waterName ? `💧 ${brew.waterName}` : ''
+            ].filter(Boolean).join(' • ')}
+          </div>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
           ${brew.visualizerUrl
@@ -1460,7 +1556,32 @@ window.deleteBean = async function(id) {
   await removeItem('beans', id);
 };
 
+function renderGearSectionList(elId, category, emptyText) {
+  const items = appState.gear.filter((g) => g.category === category);
+  if (!items.length) {
+    $(elId).innerHTML = `<div style="font-size:0.8rem;color:var(--muted);padding:8px 0;">${emptyText}</div>`;
+    return;
+  }
+  $(elId).innerHTML = items.map((g) => `
+    <div style="background:#0e121a;border:1px solid var(--border);border-radius:11px;padding:10px 13px;display:flex;justify-content:space-between;align-items:center;gap:8px;">
+      <div>
+        <strong>${g.name}</strong>
+        ${g.notes ? `<div style="font-size:0.77rem;color:var(--muted);margin-top:2px;">${g.notes}</div>` : ''}
+      </div>
+      <button type="button" class="btn-danger" onclick="deleteGear('${g.id}')" style="padding:4px 9px;font-size:0.76rem;">Xoá</button>
+    </div>
+  `).join('');
+}
+
 function renderGearAndRecipesView() {
+  renderGearSectionList('grindersList', 'grinder', 'Chưa có máy xay nào.');
+  renderGearSectionList('brewersList', 'brewer', 'Chưa có phễu lọc / máy pha nào.');
+  renderGearSectionList('watersList', 'water', 'Chưa có cấu hình nguồn nước nào.');
+
+  if (!appState.recipes.length) {
+    $('recipesList').innerHTML = '<div style="font-size:0.82rem;color:var(--muted);">Chưa có công thức dẫn bước nào.</div>';
+    return;
+  }
   $('recipesList').innerHTML = appState.recipes.map((r) => `
     <div style="background:#0e121a;border:1px solid var(--border);border-radius:12px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px;">
       <div>
@@ -1473,18 +1594,6 @@ function renderGearAndRecipesView() {
         <button type="button" onclick="editRecipe('${r.id}')" style="padding:5px 10px;font-size:0.78rem;">Sửa</button>
         <button type="button" class="btn-danger" onclick="deleteRecipe('${r.id}')" style="padding:5px 10px;font-size:0.78rem;">Xoá</button>
       </div>
-    </div>
-  `).join('');
-
-  const catName = { grinder: '⚙️ Máy xay', brewer: '☕ Phễu / Máy pha', water: '💧 Nguồn nước' };
-  $('gearList').innerHTML = appState.gear.map((g) => `
-    <div style="background:#0e121a;border:1px solid var(--border);border-radius:11px;padding:10px 13px;display:flex;justify-content:space-between;align-items:center;">
-      <div>
-        <span class="badge" style="margin-right:6px;">${catName[g.category] || g.category}</span>
-        <strong>${g.name}</strong>
-        <div style="font-size:0.77rem;color:var(--muted);margin-top:2px;">${g.notes || ''}</div>
-      </div>
-      <button type="button" class="btn-danger" onclick="deleteGear('${g.id}')" style="padding:4px 9px;font-size:0.76rem;">Xoá</button>
     </div>
   `).join('');
 }
@@ -1573,20 +1682,30 @@ function calcModalEY() {
 
 function openBrewSaveModal(fromLive = true) {
   $('mBean').innerHTML = appState.beans.map((b) => `<option value="${b.id}">${b.name} (còn ${b.remainingWeight}g)</option>`).join('');
-  $('mGrinder').innerHTML = appState.gear.filter((g) => g.category === 'grinder').map((g) => `<option value="${g.name}">${g.name}</option>`).join('');
-  $('mBrewer').innerHTML = appState.gear.filter((g) => g.category !== 'grinder').map((g) => `<option value="${g.name}">${g.name}</option>`).join('');
+  $('mGrinder').innerHTML =
+    '<option value="">-- Không chọn --</option>' +
+    appState.gear.filter((g) => g.category === 'grinder').map((g) => `<option value="${g.name}">${g.name}</option>`).join('');
+  $('mBrewer').innerHTML =
+    '<option value="">-- Không chọn --</option>' +
+    appState.gear.filter((g) => g.category === 'brewer').map((g) => `<option value="${g.name}">${g.name}</option>`).join('');
+  $('mWater').innerHTML =
+    '<option value="">-- Không chọn --</option>' +
+    appState.gear.filter((g) => g.category === 'water').map((g) => `<option value="${g.name}">${g.name}</option>`).join('');
 
   if (fromLive) {
+    const doseVal = parseFloat($('prepDoseInput').value) || 15;
+    const ratioVal = parseFloat($('prepTargetRatio').value) || (workflowMode === 'espresso' ? 2 : 16);
     $('mBean').value = $('prepBeanSelect').value;
     $('mMethod').value = workflowMode;
-    $('mRecipeName').value = getSelectedRecipe()?.name || 'Tự do';
+    $('mRecipeName').value = getSelectedRecipe()?.name || (ratioVal > 0 ? `Tỉ lệ 1:${ratioVal}` : 'Tự do');
     $('mGrinder').value = $('prepGrinderSelect').value;
     $('mGrindSize').value = $('prepGrindSetting').value;
     $('mBrewer').value = $('prepBrewerSelect').value;
+    $('mWater').value = $('prepWaterSelect').value;
     $('mTemp').value = $('prepTempInput').value || 92;
-    $('mDose').value = $('prepDoseInput').value || 15;
-    $('mYield').value = currentWeight > 1 ? currentWeight.toFixed(1) : Math.round((parseFloat($('prepDoseInput').value) || 15) * 16);
-    $('mTimeSec').value = getTimerSeconds() > 0 ? getTimerSeconds() : 150;
+    $('mDose').value = doseVal;
+    $('mYield').value = currentWeight > 1 ? currentWeight.toFixed(1) : Number((doseVal * ratioVal).toFixed(1));
+    $('mTimeSec').value = getTimerSeconds() > 0 ? getTimerSeconds() : (workflowMode === 'espresso' ? 28 : 150);
   }
 
   selectedModalFlavors = new Set();
@@ -1620,7 +1739,7 @@ const VIEW_META = {
   viewBrew: ['Quầy Pha Trực Tiếp', 'Kết nối cân Timemore Black Mirror Dot • Dẫn rót thời gian thực & tự động vẽ đồ thị'],
   viewJournal: ['Nhật Ký & Phân Tích SCA', 'Lưu trữ chi tiết từng mẻ pha, biểu đồ Radar 6 trục cảm quan & Biểu đồ kiểm soát chiết xuất SCA'],
   viewBeans: ['Kho Hạt Cà Phê (Bean Cellar)', 'Theo dõi ngày rang Degassing, tự động trừ gram tồn kho và tính giá vốn mỗi ly'],
-  viewGear: ['Dụng Cụ & Trình Tạo Công Thức', 'Thiết kế công thức dẫn rót cá nhân hoá, quản lý máy xay, phễu lọc và nguồn nước'],
+  viewGear: ['Dụng Cụ • Nguồn Nước • Công Thức', 'Quản lý tách biệt Máy xay, Phễu/Máy pha, Nguồn nước và thư viện Công thức dẫn bước tuỳ chọn'],
   viewVault: ['Két Sắt Lưu Trữ & Phần Cứng Cân', 'Bảo vệ dữ liệu 3 lớp trên ổ cứng (SQLite WAL + Auto-JSON) & điều khiển sâu phần cứng cân']
 };
 
@@ -1705,12 +1824,14 @@ function bindEvents() {
     const rec = getSelectedRecipe();
     if (rec) {
       if (rec.defaultDose) $('prepDoseInput').value = rec.defaultDose;
+      if (rec.ratio) $('prepTargetRatio').value = rec.ratio;
       if (rec.temp) $('prepTempInput').value = rec.temp;
     }
     lastStepChimed = -1;
     refreshLiveStudio();
   };
   $('prepDoseInput').oninput = () => { lastStepChimed = -1; refreshLiveStudio(); };
+  $('prepTargetRatio').oninput = () => { lastStepChimed = -1; refreshLiveStudio(); };
 
   // Workflow modes
   document.querySelectorAll('.mode-btn').forEach((b) => {
@@ -1721,18 +1842,31 @@ function bindEvents() {
       autoState = 'off';
       syncAutoArmUI();
 
+      // Mặc định chuyển chế độ sẽ để "Không dùng công thức" (Optional), đặc biệt chuẩn cho Espresso!
+      $('prepRecipeSelect').value = '';
+      populatePrepDropdowns();
+
       if (workflowMode === 'espresso') {
         $('paceRangeLabel').textContent = 'Chuẩn: 1.0–2.6 g/s';
         $('paceSweetZone').style.left = '20%';
         $('paceSweetZone').style.width = '32%';
+        if (parseFloat($('prepDoseInput').value) === 15) $('prepDoseInput').value = 18;
+        if (parseFloat($('prepTargetRatio').value) >= 8) $('prepTargetRatio').value = 2.0;
+        // Tự chọn dụng cụ Espresso nếu có trong kho
+        const espBrewer = appState.gear.find((g) => g.category === 'brewer' && /espresso|58mm|portafilter/i.test(g.name));
+        if (espBrewer) $('prepBrewerSelect').value = espBrewer.name;
       } else {
         $('paceRangeLabel').textContent = 'Chuẩn: 4.0–7.5 g/s';
         $('paceSweetZone').style.left = '33%';
         $('paceSweetZone').style.width = '29%';
+        if (parseFloat($('prepDoseInput').value) === 18) $('prepDoseInput').value = 15;
+        if (parseFloat($('prepTargetRatio').value) <= 5) $('prepTargetRatio').value = 16;
+        const filterBrewer = appState.gear.find((g) => g.category === 'brewer' && !/espresso|58mm/i.test(g.name));
+        if (filterBrewer) $('prepBrewerSelect').value = filterBrewer.name;
       }
-      populatePrepDropdowns();
-      const rec = getSelectedRecipe();
-      if (rec?.defaultDose) $('prepDoseInput').value = rec.defaultDose;
+
+      // Gợi ý lại thông số ngon nhất của hạt hiện tại cho phương pháp vừa chọn
+      updateSelectedBeanHints(true);
       lastStepChimed = -1;
       refreshLiveStudio();
     });
@@ -1805,6 +1939,7 @@ function bindEvents() {
       grinderName: $('mGrinder').value,
       grindSize: $('mGrindSize').value.trim(),
       brewerName: $('mBrewer').value,
+      waterName: $('mWater').value,
       temp: parseFloat($('mTemp').value) || 92,
       dose: parseFloat($('mDose').value) || 15,
       yieldWeight: parseFloat($('mYield').value) || 240,
@@ -1909,15 +2044,18 @@ function bindEvents() {
     $('recipeModal').classList.remove('open');
   };
 
-  $('btnAddGear').onclick = async () => {
-    const typeChoice = prompt('Nhập loại dụng cụ (1 = Máy xay, 2 = Phễu/Máy pha, 3 = Nguồn nước):', '1');
-    if (!typeChoice) return;
-    const cat = typeChoice.trim() === '1' ? 'grinder' : typeChoice.trim() === '3' ? 'water' : 'brewer';
-    const name = prompt('Tên dụng cụ (VD: Timemore Chestnut S3 / Origami Dripper):');
+  const addGearByCategory = async (cat, titlePrompt, notePrompt) => {
+    const name = prompt(titlePrompt);
     if (!name?.trim()) return;
-    const notes = prompt('Ghi chú thêm (cỡ click gợi ý, loại giấy lọc...):', '') || '';
+    const notes = prompt(notePrompt, '') || '';
     await saveItem('gear', { id: 'gear_' + Date.now().toString(36), category: cat, name: name.trim(), notes: notes.trim() });
   };
+  $('btnAddGrinder').onclick = () =>
+    addGearByCategory('grinder', 'Nhập tên Máy xay (VD: Niche Zero / Comandante C40 / DF64):', 'Ghi chú dải cỡ xay gợi ý (tuỳ chọn):');
+  $('btnAddBrewer').onclick = () =>
+    addGearByCategory('brewer', 'Nhập tên Phễu lọc hoặc Máy pha (VD: Flair 58 / Gaggia Classic / Origami):', 'Ghi chú rổ lọc / giấy lọc (tuỳ chọn):');
+  $('btnAddWater').onclick = () =>
+    addGearByCategory('water', 'Nhập tên Nguồn nước (VD: Nước lọc RO + Khoáng TWW 90ppm / La Vie):', 'Thông số TDS / Độ cứng GH / KH (tuỳ chọn):');
 
   // Vault & Export/Import
   $('btnSnapshotNow').onclick = async () => {
@@ -1942,9 +2080,10 @@ function bindEvents() {
   };
 
   $('btnExportCsv').onclick = () => {
-    const header = 'Ngay,HatCaPhe,PhuongPhap,CongThuc,MayXay,CoXay,NhietDo_C,Dose_g,Yield_g,ThoiGian_s,TDS_pct,EY_pct,Diem,HuongVi,GhiChu\n';
+    const header = 'Ngay,HatCaPhe,PhuongPhap,CongThuc,MayXay,CoXay,DungCuPha,NguonNuoc,NhietDo_C,Dose_g,Yield_g,ThoiGian_s,TDS_pct,EY_pct,Diem,HuongVi,GhiChu\n';
     const rows = appState.brews.map((b) => [
-      b.createdAt, b.beanName, b.method, b.recipeName, b.grinderName, b.grindSize, b.temp,
+      b.createdAt, b.beanName, b.method, b.recipeName, b.grinderName, b.grindSize,
+      b.brewerName || '', b.waterName || '', b.temp,
       b.dose, b.yieldWeight, b.timeSec, b.tds || '', b.ey || '', b.rating,
       (b.flavors || []).join('; '), b.notes
     ].map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');

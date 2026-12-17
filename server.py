@@ -138,17 +138,6 @@ DEFAULT_RECIPES = [
             {"label": "5. Đợt 5 (100% + Swirl)", "ratioEnd": 16.67, "timeSec": 180, "cue": "Lắc nhẹ 1 vòng chờ rút hết"},
         ],
     },
-    {
-        "id": "espresso_1_2",
-        "name": "Espresso Hiện Đại 1:2 (28s)",
-        "method": "espresso",
-        "defaultDose": 18.0,
-        "ratio": 2.0,
-        "temp": 93,
-        "steps": [
-            {"label": "Chiết xuất Espresso 1:2", "ratioEnd": 2.0, "timeSec": 28, "cue": "Dòng chảy đuôi chuột 1.2 - 2.2 g/s"},
-        ],
-    },
 ]
 
 
