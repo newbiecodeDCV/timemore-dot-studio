@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Xem 3D Vỏ Hộp Màn Hình Rời — Timemore Dot</title>
+  <style>
+    :root {
+      --bg: #090b0e;
+      --panel: #131720;
+      --border: #252d3d;
+      --text: #f3f6fa;
+      --muted: #8d97aa;
+      --gold: #ebb041;
+      --blue: #4ea4ff;
+      --green: #38d982;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      padding: 14px 18px;
+      gap: 12px;
+    }
+    header {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    button, a.btn {
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: #1c2330;
+      color: var(--text);
+      font-weight: 600;
+      font-size: 0.86rem;
+      padding: 8px 13px;
+      border-radius: 9px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    button:hover, a.btn:hover { background: #263042; }
+    a.btn.primary, button.active {
+      background: var(--gold);
+      color: #111;
+      border-color: var(--gold);
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 1fr 330px;
+      gap: 14px;
+      flex: 1;
+    }
+    @media (max-width: 880px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+    .viewer-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      position: relative;
+      overflow: hidden;
+      min-height: 460px;
+      display: flex;
+    }
+    canvas {
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+      display: block;
+    }
+    canvas:active { cursor: grabbing; }
+    .hint-overlay {
+      position: absolute;
+      bottom: 12px;
+      left: 14px;
+      background: rgba(9,11,14,0.78);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      pointer-events: none;
+    }
+    .spec-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      font-size: 0.86rem;
+      line-height: 1.55;
+    }
+    .spec-card h3 { font-size: 0.98rem; color: var(--gold); }
+    .spec-list { list-style: none; display: flex; flex-direction: column; gap: 7px; color: var(--muted); }
+    .spec-list strong { color: var(--text); }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <strong>Mô hình Vỏ hộp in 3D — Timemore Dot External OLED Console</strong>
+      <div style="font-size:0.8rem;color:var(--muted);">Kích thước tổng thể: 46 × 52 × 24 mm • Lắp vừa ESP32-C3 SuperMini + OLED 1.3" SH1106 + 2 Nút</div>
+    </div>
+    <div class="actions">
+      <button id="viewExplodedBtn" class="active" type="button">Tách rời (Exploded)</button>
+      <button id="viewAssembledBtn" type="button">Lắp khít</button>
+      <button id="viewBodyBtn" type="button">Chỉ Thân trên</button>
+      <button id="viewLidBtn" type="button">Chỉ Nắp đáy (Khay C3)</button>
+      <a class="btn primary" href="case_body_1_3_oled.stl" download>⬇ Tải STL Thân vỏ</a>
+      <a class="btn primary" href="case_bottom_lid.stl" download>⬇ Tải STL Nắp đáy</a>
+    </div>
+  </header>
+
+  <div class="layout">
+    <div class="viewer-card">
+      <canvas id="cadCanvas"></canvas>
+      <div class="hint-overlay">Giữ chuột trái kéo để xoay 360° • Lăn chuột để Thu/Phóng</div>
+    </div>
+
+    <aside class="spec-card">
+      <h3>Thông số kỹ thuật thiết kế CAD</h3>
+      <ul class="spec-list">
+        <li>• <strong>Kích thước ngoài:</strong> 46.0 × 52.0 × 24.0 mm (nhỏ bằng nửa bàn tay, đặt rất cân đối cạnh cân tròn 80mm).</li>
+        <li>• <strong>Cửa sổ màn hình:</strong> 30.6 × 16.2 mm kèm vát mép Bezel, bên trong có hốc giữ khít PCB OLED 1.3" (<code>36.2 × 34.2 mm</code>).</li>
+        <li>• <strong>2 Nút điều khiển:</strong> Lỗ <code>6.8 × 6.8 mm</code> vừa nút nhấn đề 6×6mm có mũ (hoặc dán cảm biến chạm <code>TTP223</code> bên dưới).</li>
+        <li>• <strong>Khay giữ ESP32-C3 SuperMini:</strong> Đúc liền trên nắp đáy (rộng <code>18.6 mm</code>), có vách chặn lưng chống tụt mạch khi cắm/rút cáp USB-C.</li>
+        <li>• <strong>Khe USB-C sau lưng:</strong> <code>10.4 × 4.6 mm</code> có khoét loe đầu nhựa cáp.</li>
+      </ul>
+
+      <h3>Cài đặt gửi shop In 3D (~25k–35k đ)</h3>
+      <ul class="spec-list">
+        <li>• <strong>Nhựa khuyên dùng:</strong> <code>PETG Đen nhám</code> hoặc <code>PLA+ Đen</code> (chịu ẩm tốt ở quầy cà phê).</li>
+        <li>• <strong>Layer height:</strong> <code>0.2 mm</code>, Infill <code>25%</code>.</li>
+        <li>• <strong>Support:</strong> <strong>Không cần Support</strong> (In úp mặt trước của Thân hộp xuống bàn in, và ngửa mặt ray của Nắp đáy lên trên).</li>
+      </ul>
+      <a class="btn" href="../index.html" style="margin-top:auto;justify-content:center;">← Quay lại Web Local Cân</a>
+    </aside>
+  </div>
+
+  <script src="meshes_preview.js"></script>
+  <script>
+    const canvas = document.getElementById('cadCanvas');
+    const ctx = canvas.getContext('2d');
+    const meshes = window.TIMEMORE_CASE_MESHES || { body: [], lid: [] };
+
+    let rotX = -0.62;
+    let rotZ = 0.58;
+    let zoom = 5.4;
+    let mode = 'exploded'; // 'exploded' | 'assembled' | 'body' | 'lid'
+    let dragging = false;
+    let lastX = 0, lastY = 0;
+
+    function setMode(m, btnId) {
+      mode = m;
+      ['viewExplodedBtn', 'viewAssembledBtn', 'viewBodyBtn', 'viewLidBtn'].forEach(id => {
+        document.getElementById(id).classList.toggle('active', id === btnId);
+      });
+      render();
+    }
+
+    document.getElementById('viewExplodedBtn').onclick = () => setMode('exploded', 'viewExplodedBtn');
+    document.getElementById('viewAssembledBtn').onclick = () => setMode('assembled', 'viewAssembledBtn');
+    document.getElementById('viewBodyBtn').onclick = () => setMode('body', 'viewBodyBtn');
+    document.getElementById('viewLidBtn').onclick = () => setMode('lid', 'viewLidBtn');
+
+    canvas.addEventListener('pointerdown', e => {
+      dragging = true;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      canvas.setPointerCapture(e.pointerId);
+    });
+    canvas.addEventListener('pointermove', e => {
+      if (!dragging) return;
+      rotZ += (e.clientX - lastX) * 0.01;
+      rotX = Math.max(-1.55, Math.min(1.55, rotX + (e.clientY - lastY) * 0.01));
+      lastX = e.clientX;
+      lastY = e.clientY;
+      render();
+    });
+    canvas.addEventListener('pointerup', () => { dragging = false; });
+    canvas.addEventListener('wheel', e => {
+      e.preventDefault();
+      zoom = Math.max(2.2, Math.min(12.0, zoom * (e.deltaY < 0 ? 1.09 : 0.92)));
+      render();
+    }, { passive: false });
+
+    function transformPt(pt, zOffset) {
+      let x = pt[0];
+      let y = pt[1];
+      let z = pt[2] + zOffset;
+
+      // Rotate around Z
+      const cz = Math.cos(rotZ), sz = Math.sin(rotZ);
+      const x1 = x * cz - y * sz;
+      const y1 = x * sz + y * cz;
+
+      // Rotate around X
+      const cx = Math.cos(rotX), sx = Math.sin(rotX);
+      const y2 = y1 * cx - z * sx;
+      const z2 = y1 * sx + z * cx;
+
+      return [x1, y2, z2];
+    }
+
+    function rotNormal(n) {
+      return transformPt(n, 0);
+    }
+
+    function render() {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      if (canvas.width !== Math.floor(rect.width * dpr) || canvas.height !== Math.floor(rect.height * dpr)) {
+        canvas.width = Math.floor(rect.width * dpr);
+        canvas.height = Math.floor(rect.height * dpr);
+      }
+
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      const W = rect.width;
+      const H = rect.height;
+      ctx.clearRect(0, 0, W, H);
+
+      const drawList = [];
+      const light = [0.42, -0.55, 0.72];
+
+      function pushPart(tris, zOff, baseRGB) {
+        for (let i = 0; i < tris.length; i++) {
+          const [n, v0, v1, v2] = tris[i];
+          const rn = rotNormal(n);
+          // Back-face culling in orthographic-ish camera looking along -Y / +Z
+          const p0 = transformPt(v0, zOff);
+          const p1 = transformPt(v1, zOff);
+          const p2 = transformPt(v2, zOff);
+
+          // Screen space projection: X -> screenX, Z -> -screenY, Y -> depth
+          const ax = p1[0] - p0[0], ay = -p1[2] - (-p0[2]);
+          const bx = p2[0] - p0[0], by = -p2[2] - (-p0[2]);
+          if (ax * by - ay * bx >= 0) continue; // back-facing
+
+          const depth = (p0[1] + p1[1] + p2[1]) / 3;
+          const dot = Math.max(0.18, rn[0] * light[0] + rn[1] * light[1] + rn[2] * light[2]);
+          const r = Math.min(255, Math.round(baseRGB[0] * (0.35 + 0.75 * dot)));
+          const g = Math.min(255, Math.round(baseRGB[1] * (0.35 + 0.75 * dot)));
+          const b = Math.min(255, Math.round(baseRGB[2] * (0.35 + 0.75 * dot)));
+
+          drawList.push({ depth, p0, p1, p2, color: `rgb(${r},${g},${b})` });
+        }
+      }
+
+      if (mode === 'exploded') {
+        pushPart(meshes.body, 4, [215, 168, 74]);
+        pushPart(meshes.lid, -22, [82, 158, 242]);
+      } else if (mode === 'assembled') {
+        pushPart(meshes.body, -8, [215, 168, 74]);
+        pushPart(meshes.lid, -10.2, [82, 158, 242]);
+      } else if (mode === 'body') {
+        pushPart(meshes.body, -11, [215, 168, 74]);
+      } else if (mode === 'lid') {
+        pushPart(meshes.lid, -4, [82, 158, 242]);
+      }
+
+      // Painter's algorithm sort (far to near)
+      drawList.sort((a, b) => b.depth - a.depth);
+
+      const cx = W / 2;
+      const cy = H / 2;
+      const scale = zoom * (Math.min(W, H) / 480);
+
+      for (let i = 0; i < drawList.length; i++) {
+        const t = drawList[i];
+        const x0 = cx + t.p0[0] * scale, y0 = cy - t.p0[2] * scale;
+        const x1 = cx + t.p1[0] * scale, y1 = cy - t.p1[2] * scale;
+        const x2 = cx + t.p2[0] * scale, y2 = cy - t.p2[2] * scale;
+
+        ctx.fillStyle = t.color;
+        ctx.strokeStyle = t.color;
+        ctx.lineWidth = 0.55;
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    window.addEventListener('resize', render);
+    render();
+  </script>
+</body>
+</html>

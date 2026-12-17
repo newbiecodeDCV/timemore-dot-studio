@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#080a0e" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="styles.css" />
+  <title>Timemore Dot — CoffeeOS Barista Journal &amp; Smart Scale</title>
+</head>
+<body>
+
+  <!-- ==================== SIDEBAR ==================== -->
+  <aside class="sidebar">
+    <div class="logo-box">
+      <div class="logo-mark">C</div>
+      <div>
+        <div class="logo-title">CoffeeOS Local</div>
+        <div class="logo-sub">Timemore Dot Smart Studio</div>
+      </div>
+    </div>
+
+    <div class="scale-card-mini">
+      <div class="scale-status-line">
+        <span id="bleDot" class="ble-dot"></span>
+        <span id="bleStatusText">Chưa kết nối cân</span>
+      </div>
+      <div class="scale-mini-badges">
+        <span id="batMini">Pin: --%</span>
+        <span id="wakeMini">Giữ sáng: Tắt</span>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button id="connectBtn" class="btn-gold" style="flex:1;" type="button">Kết nối BLE</button>
+        <button id="demoBtn" type="button" title="Mô phỏng pha V60 trực tiếp">Demo</button>
+      </div>
+    </div>
+
+    <nav class="nav-menu">
+      <button class="nav-item active" data-view="viewBrew" type="button">
+        <span>☕ Quầy Pha Trực Tiếp</span>
+      </button>
+      <button class="nav-item" data-view="viewJournal" type="button">
+        <span>📖 Nhật Ký &amp; Phân Tích</span>
+        <span id="navBrewsCount" class="nav-count">0</span>
+      </button>
+      <button class="nav-item" data-view="viewBeans" type="button">
+        <span>🫘 Kho Hạt (Bean Cellar)</span>
+        <span id="navBeansCount" class="nav-count">0</span>
+      </button>
+      <button class="nav-item" data-view="viewGear" type="button">
+        <span>⚙️ Dụng Cụ &amp; Công Thức</span>
+      </button>
+      <button class="nav-item" data-view="viewVault" type="button">
+        <span>🛡️ Lưu Trữ &amp; Phần Cứng</span>
+      </button>
+      <a class="nav-item" href="enclosure/preview_3d.html">
+        <span>📦 Mô Hình Vỏ Hộp 3D</span>
+      </a>
+    </nav>
+
+    <div class="vault-pill-footer">
+      <strong id="vaultSidebarTitle">🛡️ Lưu trữ 3 lớp: Đang đồng bộ</strong>
+      <span id="vaultSidebarSub">SQLite WAL + Auto-JSON trên ổ cứng &amp; IndexedDB</span>
+    </div>
+  </aside>
+
+  <!-- ==================== MAIN WORKSPACE ==================== -->
+  <div class="workspace">
+    <div id="envAlert" class="alert-banner"></div>
+
+    <header class="topbar">
+      <div class="page-heading">
+        <h1 id="pageTitle">Quầy Pha Trực Tiếp</h1>
+        <p id="pageSub">Kết nối cân Timemore Black Mirror Dot • Dẫn rót thời gian thực &amp; tự động lưu đồ thị chiết xuất</p>
+      </div>
+      <div class="topbar-actions">
+        <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.8rem;color:var(--muted);background:transparent;border:none;cursor:pointer;">
+          <input type="checkbox" id="soundToggle" checked style="width:auto;" /> Âm báo mốc rót
+        </label>
+        <label style="display:inline-flex;align-items:center;gap:6px;font-size:0.8rem;color:var(--muted);background:transparent;border:none;cursor:pointer;">
+          <input type="checkbox" id="smoothToggle" checked style="width:auto;" /> Lọc êm 0.1g
+        </label>
+        <button id="fullscreenBtn" type="button" title="Phím tắt [F]">Toàn màn hình</button>
+      </div>
+    </header>
+
+    <!-- ==================== 1. LIVE BREW STUDIO ==================== -->
+    <section id="viewBrew" class="view-pane active">
+      <!-- Smart Bean / Gear / Recipe Selector -->
+      <div class="prep-bar">
+        <div class="prep-field">
+          <label><span>Hạt cà phê</span><span id="beanAgeHint" style="color:var(--gold);"></span></label>
+          <select id="prepBeanSelect"></select>
+        </div>
+        <div class="prep-field">
+          <label><span>Máy xay &amp; Cỡ xay</span></label>
+          <div style="display:flex;gap:6px;">
+            <select id="prepGrinderSelect" style="flex:1.2;"></select>
+            <input id="prepGrindSetting" type="text" placeholder="24 clicks" style="flex:0.8;min-width:74px;" />
+          </div>
+        </div>
+        <div class="prep-field">
+          <label><span>Phễu / Máy &amp; Nước</span></label>
+          <select id="prepBrewerSelect"></select>
+        </div>
+        <div class="prep-field">
+          <label><span>Công thức dẫn rót</span></label>
+          <select id="prepRecipeSelect"></select>
+        </div>
+        <div class="prep-field">
+          <label><span>Cà phê bột (g) &amp; Nhiệt (°C)</span></label>
+          <div style="display:flex;gap:6px;">
+            <input id="prepDoseInput" type="number" value="15" min="1" max="200" step="0.5" style="width:50%;" />
+            <input id="prepTempInput" type="number" value="92" min="60" max="100" style="width:50%;" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Workflow Mode & Step Timeline -->
+      <div class="workflow-strip">
+        <div class="workflow-row">
+          <div class="mode-switch">
+            <button class="mode-btn active" data-mode="pourover" type="button">Pour-Over Pro (Auto-Start &amp; Dẫn bước)</button>
+            <button class="mode-btn" data-mode="espresso" type="button">Espresso Lunar (Auto-Tare Tách + Auto-Start/Stop)</button>
+            <button class="mode-btn" data-mode="manual" type="button">Thủ công (Manual)</button>
+          </div>
+          <span id="activeStageSummary" class="badge green" style="display:none;"></span>
+        </div>
+
+        <div class="coach-banner">
+          <span id="coachText">Sẵn sàng — Nhấn [A] để bật Auto-Brew hoặc [Space] để Tare cân về 0</span>
+          <span id="pourPulsesTag" style="font-size:0.78rem;color:var(--muted);font-weight:600;">Đợt rót nhận diện: 0</span>
+        </div>
+
+        <div id="stepsContainer" class="steps-grid"></div>
+      </div>
+
+      <!-- 3 Big Telemetry Cards -->
+      <div class="telemetry-row">
+        <div class="tele-card">
+          <div class="tele-head">
+            <span>Khối lượng (<span id="unitText">g</span>)</span>
+            <span id="stableBadge" class="badge green">● Ổn định</span>
+          </div>
+          <div class="tele-big tele-weight">
+            <span id="valWeight">0.0</span><span class="tele-unit" id="valUnit">g</span>
+          </div>
+          <div class="tele-foot">
+            <span>Tỉ lệ thực tế: <strong id="valRatio" style="color:var(--text);">1 : 0.0</strong></span>
+            <span id="beanStockHint">Tồn kho: -- g</span>
+          </div>
+        </div>
+
+        <div class="tele-card">
+          <div class="tele-head">
+            <span>Thời gian</span>
+            <span id="timerStatusBadge" class="badge">Dừng</span>
+          </div>
+          <div class="tele-big tele-timer" id="valTimer">00:00</div>
+          <div class="tele-foot">
+            <span id="valTargetWater">Mục tiêu: 240 g</span>
+            <span id="valAvgFlow">TB: 0.0 g/s</span>
+          </div>
+        </div>
+
+        <div class="tele-card">
+          <div class="tele-head">
+            <span>Tốc độ dòng chảy</span>
+            <span id="paceRangeLabel" style="font-size:0.74rem;">Chuẩn: 4.0–7.5 g/s</span>
+          </div>
+          <div class="tele-big tele-flow">
+            <span id="valFlow">0.0</span><span class="tele-unit">g/s</span>
+          </div>
+          <div>
+            <div class="pace-track">
+              <div id="paceSweetZone" class="pace-zone" style="left:33%;width:29%;"></div>
+              <div id="paceFillBar" class="pace-bar"></div>
+            </div>
+            <div class="tele-foot">
+              <span id="paceFeedback">Đang chờ rót</span>
+              <span>Đỉnh: <strong id="valPeakFlow" style="color:var(--text);">0.0</strong> g/s</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 6-Button Action Deck -->
+      <div class="action-deck">
+        <button id="btnTare" class="deck-tile" type="button">
+          <strong>TARE (Về 0)</strong>
+          <span>Phím [Space] / [T]</span>
+        </button>
+        <button id="btnAutoArm" class="deck-tile" type="button">
+          <strong id="lblAutoArm">AUTO-BREW: TẮT</strong>
+          <span>Phím [A] • Tự kích hoạt</span>
+        </button>
+        <button id="btnTimer" class="deck-tile" type="button">
+          <strong id="lblTimerBtn">BẮT ĐẦU GIỜ</strong>
+          <span>Phím [S]</span>
+        </button>
+        <button id="btnSwirl" class="deck-tile" type="button" title="Tạm khoá ghi đồ thị khi nhấc/lắc phễu V60">
+          <strong id="lblSwirl">KHOÁ LẮC PHỄU</strong>
+          <span>Phím [P] • Chống nhiễu</span>
+        </button>
+        <button id="btnReset" class="deck-tile" type="button">
+          <strong>RESET MẺ MỚI</strong>
+          <span>Phím [R]</span>
+        </button>
+        <button id="btnFinishLog" class="deck-tile btn-gold" type="button">
+          <strong style="color:#111;">LƯU NHẬT KÝ</strong>
+          <span style="color:#2a2110;">Chấm điểm &amp; Lưu đồ thị</span>
+        </button>
+      </div>
+
+      <!-- Live Extraction Curve & Ghost Curve -->
+      <div class="graph-card">
+        <div class="graph-head">
+          <div class="legend-list">
+            <span><i class="dot-lg" style="background:var(--gold);"></i>Khối lượng (g)</span>
+            <span><i class="dot-lg" style="background:var(--blue);"></i>Flow rate (g/s × 10)</span>
+            <span id="ghostLegendTag" style="display:none;color:var(--purple);">
+              <i class="dot-lg" style="background:var(--purple);"></i>Đường cong mẫu (Ghost Curve)
+            </span>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button id="btnPinGhost" type="button">Ghim làm Đường mẫu (Ghost)</button>
+            <button id="btnClearGhost" type="button" style="display:none;">Xoá Ghost</button>
+          </div>
+        </div>
+        <canvas id="liveCanvas" class="brew-chart"></canvas>
+      </div>
+    </section>
+
+    <!-- ==================== 2. BREW JOURNAL & ANALYTICS ==================== -->
+    <section id="viewJournal" class="view-pane">
+      <div class="kpi-grid">
+        <div class="kpi-card"><span>Tổng số mẻ đã lưu</span><strong id="kpiTotalBrews">0</strong></div>
+        <div class="kpi-card"><span>Lượng hạt đã thưởng thức</span><strong id="kpiTotalGrams">0 g</strong></div>
+        <div class="kpi-card"><span>Điểm chất lượng TB</span><strong id="kpiAvgRating" style="color:var(--gold);">-- ★</strong></div>
+        <div class="kpi-card"><span>Chiết xuất EY% trung bình</span><strong id="kpiAvgEY" style="color:var(--green);">-- %</strong></div>
+      </div>
+
+      <div class="journal-layout">
+        <!-- Left: Searchable Brew Feed -->
+        <div class="panel-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <h3>Lịch sử Nhật ký pha chế</h3>
+            <button id="btnNewManualLog" class="btn-gold" type="button">+ Ghi nhật ký thủ công</button>
+          </div>
+          <div class="filter-bar">
+            <input id="filterSearch" type="text" placeholder="Tìm theo tên hạt, hương vị, ghi chú..." />
+            <select id="filterBean"><option value="">Tất cả hạt cà phê</option></select>
+            <select id="filterMethod">
+              <option value="">Mọi phương pháp</option>
+              <option value="pourover">Pour-Over</option>
+              <option value="espresso">Espresso</option>
+              <option value="manual">Thủ công</option>
+            </select>
+          </div>
+          <div id="journalList" class="brew-list"></div>
+        </div>
+
+        <!-- Right: Selected Brew Deep Inspector + SCA Control Chart -->
+        <div style="display:flex;flex-direction:column;gap:14px;">
+          <div id="brewDetailCard" class="panel-card">
+            <h3>Chi tiết Mẻ pha &amp; Phân tích cảm quan</h3>
+            <div id="brewDetailContent" style="font-size:0.85rem;color:var(--muted);">
+              Chọn một mẻ pha bên trái để xem đồ thị chiết xuất, biểu đồ mạng nhện hương vị 6 trục và gợi ý chỉnh cỡ xay (Dial-in).
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <h3>Biểu đồ Kiểm soát Chiết xuất SCA (TDS% vs EY%)</h3>
+              <span class="badge gold">Chuẩn vàng: 18%–22% EY</span>
+            </div>
+            <canvas id="scaCanvas" width="420" height="230" style="width:100%;height:220px;background:#0b0e14;border-radius:11px;border:1px solid #1b2230;"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 3. BEAN CELLAR ==================== -->
+    <section id="viewBeans" class="view-pane">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+        <div style="font-size:0.86rem;color:var(--muted);">
+          Theo dõi tuổi hạt sau rang (Degassing), tự động trừ số gram tồn kho sau mỗi mẻ pha và tính giá vốn mỗi ly cà phê.
+        </div>
+        <button id="btnAddBean" class="btn-gold" type="button">+ Thêm túi hạt mới</button>
+      </div>
+      <div id="beansGrid" class="cards-grid"></div>
+    </section>
+
+    <!-- ==================== 4. GEAR & CUSTOM RECIPES ==================== -->
+    <section id="viewGear" class="view-pane">
+      <div class="journal-layout">
+        <!-- Custom Recipes -->
+        <div class="panel-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <h3>Bộ Công Thức Dẫn Rót (Recipes)</h3>
+            <button id="btnAddRecipe" class="btn-gold" type="button">+ Tạo công thức mới</button>
+          </div>
+          <div id="recipesList" style="display:flex;flex-direction:column;gap:10px;"></div>
+        </div>
+
+        <!-- Grinders, Brewers & Water -->
+        <div class="panel-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <h3>Máy xay, Phễu pha &amp; Nguồn nước</h3>
+            <button id="btnAddGear" type="button">+ Thêm dụng cụ</button>
+          </div>
+          <div id="gearList" style="display:flex;flex-direction:column;gap:8px;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 5. DATA VAULT & SCALE HARDWARE ==================== -->
+    <section id="viewVault" class="view-pane">
+      <div class="journal-layout">
+        <!-- Data Vault -->
+        <div class="panel-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <h3>🛡️ Két sắt Dữ liệu 3 Lớp (Không bao giờ mất Data)</h3>
+            <span id="vaultModeBadge" class="badge green">SQLite WAL + Auto-JSON Active</span>
+          </div>
+          <p style="font-size:0.84rem;color:var(--text-soft);line-height:1.55;">
+            Khác với web thông thường chỉ lưu tạm trong bộ nhớ trình duyệt (dễ mất khi xoá cache hoặc đổi cổng), toàn bộ dữ liệu của bạn được ghi trực tiếp xuống ổ cứng máy tính qua <strong>SQLite WAL</strong> và <strong>tự động xuất bản sao JSON theo ngày</strong>, đồng thời lưu song song một bản dự phòng trong <strong>IndexedDB</strong>.
+          </p>
+
+          <div style="background:#0c1017;border:1px solid var(--border);border-radius:12px;padding:12px;font-size:0.81rem;line-height:1.6;color:var(--muted);">
+            <div>• <strong>File Database ổ cứng:</strong> <code id="vaultDbPath" style="color:var(--gold);">data/coffee_studio.sqlite3</code> (<span id="vaultDbSize">--</span> KB)</div>
+            <div>• <strong>File JSON đồng bộ tức thì:</strong> <code id="vaultJsonPath" style="color:var(--green);">data/latest_backup.json</code></div>
+          </div>
+
+          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+            <button id="btnSnapshotNow" class="btn-green" type="button">📸 Tạo bản chụp Snapshot ngay</button>
+            <button id="btnExportJson" class="btn-gold" type="button">⬇ Tải file Backup (.JSON)</button>
+            <button id="btnExportCsv" type="button">⬇ Xuất bảng Excel (.CSV)</button>
+            <label class="badge" style="cursor:pointer;padding:8px 12px;font-size:0.84rem;color:var(--text);">
+              ⬆ Nhập / Khôi phục từ file .JSON
+              <input id="fileImportInput" type="file" accept=".json" style="display:none;" />
+            </label>
+          </div>
+
+          <h4 style="font-size:0.88rem;margin-top:6px;">Các bản sao lưu tự động trên ổ cứng (1-Click Khôi phục):</h4>
+          <div id="backupsList" style="display:flex;flex-direction:column;gap:7px;max-height:240px;overflow-y:auto;"></div>
+        </div>
+
+        <!-- Hardware Scale Control -->
+        <div class="panel-card">
+          <h3>⚖️ Điều khiển phần cứng Timemore Dot (BLE 0xFFF0)</h3>
+          <p style="font-size:0.83rem;color:var(--muted);line-height:1.5;">
+            Thiết lập trực tiếp phần cứng cân qua giao thức mở của Timemore mà không cần cài App điện thoại:
+          </p>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+            <button id="btnHwGram" type="button">Đơn vị: Gram (g)</button>
+            <button id="btnHwOz" type="button">Đơn vị: Ounce (oz)</button>
+            <button id="btnHwInfo" type="button">Đọc Pin &amp; Firmware</button>
+            <button id="btnHwSleep" class="btn-danger" type="button">⏻ Tắt nguồn cân từ xa (0x0B)</button>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px;margin-top:4px;">
+            <label style="display:flex;align-items:center;gap:7px;font-size:0.82rem;color:var(--muted);background:transparent;border:none;padding:0;cursor:pointer;">
+              <input type="checkbox" id="chkAutoReconnect" checked style="width:auto;" /> Tự động kết nối lại nếu cân rớt Bluetooth
+            </label>
+            <label style="display:flex;align-items:center;gap:7px;font-size:0.82rem;color:var(--muted);background:transparent;border:none;padding:0;cursor:pointer;">
+              <input type="checkbox" id="chkAcceptAllBle" style="width:auto;" /> Quét hiển thị mọi thiết bị BLE xung quanh
+            </label>
+          </div>
+          <div style="background:#0a0d13;border:1px solid var(--border);border-radius:10px;padding:10px;font-size:0.82rem;">
+            Thiết bị: <strong id="hwDeviceLabel" style="color:var(--gold);">Chưa kết nối</strong>
+          </div>
+          <pre id="bleRawLog" style="background:#080a0e;border:1px solid var(--border);border-radius:10px;padding:10px;font-size:0.74rem;height:165px;overflow-y:auto;color:#93a4bd;white-space:pre-wrap;">Sẵn sàng kết nối tới Timemore Black Mirror Dot...</pre>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ==================== MODAL 1: SAVE BREW & SENSORY RADAR ==================== -->
+  <div id="brewModal" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="brewModalTitle">Lưu Nhật ký Mẻ pha &amp; Chấm điểm Hương vị</h3>
+        <button id="closeBrewModal" type="button">✕ Đóng</button>
+      </div>
+
+      <div class="form-2col">
+        <div class="field-group">
+          <span>Hạt cà phê sử dụng</span>
+          <select id="mBean"></select>
+        </div>
+        <div class="field-group">
+          <span>Phương pháp &amp; Công thức</span>
+          <div style="display:flex;gap:6px;">
+            <select id="mMethod" style="flex:1;">
+              <option value="pourover">Pour-Over</option>
+              <option value="espresso">Espresso</option>
+              <option value="manual">Thủ công</option>
+            </select>
+            <input id="mRecipeName" type="text" placeholder="Tên công thức" style="flex:1.2;" />
+          </div>
+        </div>
+
+        <div class="field-group">
+          <span>Máy xay &amp; Cỡ xay</span>
+          <div style="display:flex;gap:6px;">
+            <select id="mGrinder" style="flex:1.2;"></select>
+            <input id="mGrindSize" type="text" placeholder="VD: 24 clicks" style="flex:0.9;" />
+          </div>
+        </div>
+        <div class="field-group">
+          <span>Phễu / Máy pha &amp; Nhiệt độ (°C)</span>
+          <div style="display:flex;gap:6px;">
+            <select id="mBrewer" style="flex:1.3;"></select>
+            <input id="mTemp" type="number" value="92" style="flex:0.7;" />
+          </div>
+        </div>
+
+        <div class="field-group">
+          <span>Lượng bột Dose (g) → Tổng nước/Yield (g)</span>
+          <div style="display:flex;gap:6px;">
+            <input id="mDose" type="number" step="0.1" value="15" style="flex:1;" />
+            <input id="mYield" type="number" step="0.1" value="240" style="flex:1;" />
+          </div>
+        </div>
+        <div class="field-group">
+          <span>Thời gian (giây) &amp; TDS khúc xạ kế (%, tuỳ chọn)</span>
+          <div style="display:flex;gap:6px;">
+            <input id="mTimeSec" type="number" value="150" style="flex:1;" />
+            <input id="mTds" type="number" step="0.01" placeholder="TDS% (VD: 1.38)" style="flex:1.2;" />
+          </div>
+        </div>
+
+        <div class="field-group full">
+          <div style="background:#0c1017;border:1px solid var(--border);border-radius:10px;padding:9px 13px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+            <span>Chiết xuất ước tính (<strong>Extraction Yield</strong>): <strong id="mEyPreview" style="color:var(--gold);">Nhập TDS% để tính EY%</strong></span>
+            <label style="display:inline-flex;align-items:center;gap:6px;color:var(--green);cursor:pointer;background:transparent;border:none;padding:0;">
+              <input type="checkbox" id="mAutoDeduct" checked style="width:auto;" /> Tự trừ gram tồn kho túi hạt
+            </label>
+          </div>
+        </div>
+
+        <!-- Wheel Flavor Tags -->
+        <div class="field-group full">
+          <span>Vòng tròn Hương vị (Chạm để gắn thẻ hương vị nhận thấy)</span>
+          <div id="mFlavorTags" class="tag-picker"></div>
+        </div>
+
+        <!-- 6-Axis Sensory Spider / Radar Chart -->
+        <div class="field-group full">
+          <span>Biểu đồ Cảm quan 6 trục (Kéo thanh trượt để vẽ Radar Hương vị)</span>
+          <div class="sensory-box">
+            <div style="display:flex;flex-direction:column;gap:7px;">
+              <div class="slider-row"><span>Hương thơm</span><input type="range" min="1" max="10" value="8" data-axis="aroma" /><strong id="sv_aroma">8</strong></div>
+              <div class="slider-row"><span>Độ chua sáng</span><input type="range" min="1" max="10" value="7" data-axis="acidity" /><strong id="sv_acidity">7</strong></div>
+              <div class="slider-row"><span>Độ ngọt</span><input type="range" min="1" max="10" value="8" data-axis="sweetness" /><strong id="sv_sweetness">8</strong></div>
+              <div class="slider-row"><span>Thể chất (Body)</span><input type="range" min="1" max="10" value="7" data-axis="body" /><strong id="sv_body">7</strong></div>
+              <div class="slider-row"><span>Hậu vị</span><input type="range" min="1" max="10" value="8" data-axis="aftertaste" /><strong id="sv_aftertaste">8</strong></div>
+              <div class="slider-row"><span>Cân bằng</span><input type="range" min="1" max="10" value="8" data-axis="balance" /><strong id="sv_balance">8</strong></div>
+            </div>
+            <canvas id="modalRadarCanvas" width="210" height="210" style="width:210px;height:210px;margin:0 auto;"></canvas>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <span>Điểm tổng kết &amp; Chẩn đoán vị</span>
+          <div style="display:flex;gap:6px;">
+            <select id="mRating" style="flex:1;">
+              <option value="5">★★★★★ (90+ Xuất sắc)</option>
+              <option value="4.5">★★★★½ (Rất ngon)</option>
+              <option value="4" selected>★★★★☆ (Ngon chuẩn)</option>
+              <option value="3">★★★☆☆ (Tạm ổn)</option>
+              <option value="2">★★☆☆☆ (Cần chỉnh lại)</option>
+            </select>
+            <select id="mExtractionFeel" style="flex:1.1;">
+              <option value="balanced">Cân bằng hài hoà</option>
+              <option value="under">Hơi chua gắt / Nhạt (Under)</option>
+              <option value="over">Hơi đắng chát / Khô (Over)</option>
+            </select>
+          </div>
+        </div>
+        <div class="field-group">
+          <span>Ghi chú &amp; Hướng chỉnh lần sau</span>
+          <input id="mNotes" type="text" placeholder="VD: Rất thơm hoa nhài, lần sau giảm 1 click mịn hơn" />
+        </div>
+      </div>
+
+      <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:4px;">
+        <button id="cancelBrewModal" type="button">Huỷ</button>
+        <button id="confirmSaveBrew" class="btn-gold" type="button">💾 Lưu vĩnh viễn vào Nhật ký</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 2: ADD / EDIT BEAN ==================== -->
+  <div id="beanModal" class="modal-backdrop">
+    <div class="modal-card" style="width:min(640px,100%);">
+      <div class="modal-header">
+        <h3 id="beanModalTitle">Thêm Túi Hạt Cà Phê Mới</h3>
+        <button id="closeBeanModal" type="button">✕ Đóng</button>
+      </div>
+      <input type="hidden" id="bId" />
+      <div class="form-2col">
+        <div class="field-group full">
+          <span>Tên hạt cà phê *</span>
+          <input id="bName" type="text" placeholder="VD: Kenya Nyeri AA Karindundu" />
+        </div>
+        <div class="field-group">
+          <span>Nhà rang (Roaster)</span>
+          <input id="bRoaster" type="text" placeholder="VD: XLIII / Bosgaurus / 43 Factory" />
+        </div>
+        <div class="field-group">
+          <span>Xuất xứ / Vùng trồng (Origin)</span>
+          <input id="bOrigin" type="text" placeholder="VD: Ethiopia • Yirgacheffe" />
+        </div>
+        <div class="field-group">
+          <span>Giống (Variety) &amp; Sơ chế (Process)</span>
+          <div style="display:flex;gap:6px;">
+            <input id="bVariety" type="text" placeholder="Gesha / SL28" style="flex:1;" />
+            <input id="bProcess" type="text" placeholder="Washed / Natural" style="flex:1;" />
+          </div>
+        </div>
+        <div class="field-group">
+          <span>Mức độ rang &amp; Ngày rang</span>
+          <div style="display:flex;gap:6px;">
+            <select id="bRoastLevel" style="flex:1;">
+              <option value="Light">Light</option>
+              <option value="Medium-Light">Medium-Light</option>
+              <option value="Medium">Medium</option>
+              <option value="Medium-Dark">Medium-Dark</option>
+            </select>
+            <input id="bRoastDate" type="date" style="flex:1.1;" />
+          </div>
+        </div>
+        <div class="field-group">
+          <span>Khối lượng túi (g) &amp; Còn lại (g)</span>
+          <div style="display:flex;gap:6px;">
+            <input id="bInitialW" type="number" value="250" style="flex:1;" />
+            <input id="bRemainW" type="number" value="250" style="flex:1;" />
+          </div>
+        </div>
+        <div class="field-group">
+          <span>Giá mua túi hạt (VNĐ)</span>
+          <input id="bPrice" type="number" value="300000" step="5000" />
+        </div>
+        <div class="field-group full">
+          <span>Hương vị công bố trên bao bì (Tasting Notes)</span>
+          <input id="bNotes" type="text" placeholder="VD: Hoa cam, mật ong, đào trắng, trà Ô long" />
+        </div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:10px;">
+        <button id="saveBeanBtn" class="btn-gold" type="button">Lưu túi hạt</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL 3: CUSTOM RECIPE BUILDER ==================== -->
+  <div id="recipeModal" class="modal-backdrop">
+    <div class="modal-card" style="width:min(680px,100%);">
+      <div class="modal-header">
+        <h3>Thiết kế Công thức Dẫn rót</h3>
+        <button id="closeRecipeModal" type="button">✕ Đóng</button>
+      </div>
+      <input type="hidden" id="rId" />
+      <div class="form-2col">
+        <div class="field-group full">
+          <span>Tên công thức *</span>
+          <input id="rName" type="text" placeholder="VD: V60 Ngọt Sâu 1:15 (4 lần rót)" />
+        </div>
+        <div class="field-group">
+          <span>Phương pháp</span>
+          <select id="rMethod">
+            <option value="pourover">Pour-Over</option>
+            <option value="espresso">Espresso</option>
+          </select>
+        </div>
+        <div class="field-group">
+          <span>Dose mặc định (g) • Tỉ lệ (1:X) • Nhiệt (°C)</span>
+          <div style="display:flex;gap:6px;">
+            <input id="rDose" type="number" value="15" style="flex:1;" />
+            <input id="rRatio" type="number" step="0.1" value="15" style="flex:1;" />
+            <input id="rTemp" type="number" value="92" style="flex:1;" />
+          </div>
+        </div>
+        <div class="field-group full">
+          <span>Các bước dẫn rót (Mỗi dòng 1 bước theo mẫu: <code>Tên bước | Tỉ lệ tích luỹ | Giây kết thúc | Ghi chú thao tác</code>)</span>
+          <textarea id="rStepsText" rows="5" style="font-family:monospace;line-height:1.5;">1. Bloom ủ | 3.0 | 40 | Rót xoáy đều từ tâm
+2. Đợt rót ngọt | 9.0 | 90 | Rót dòng êm 5g/s
+3. Đợt rót kết | 15.0 | 155 | Lắc nhẹ phễu chờ rút cạn</textarea>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:10px;">
+        <button id="saveRecipeBtn" class="btn-gold" type="button">Lưu Công thức</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
