@@ -1795,3 +1795,14 @@ function bindEvents() {
 syncGhostControls();
 bindEvents();
 initStorage();
+
+// Khi chạy ở chế độ Ứng dụng Desktop độc lập (?desktop=1), giữ kết nối heartbeat để tự tắt tiến trình ngầm khi đóng cửa sổ
+if (location.search.includes('desktop=1')) {
+  fetch('/api/heartbeat').catch(() => {});
+  setInterval(() => {
+    fetch('/api/heartbeat').catch(() => {});
+  }, 3000);
+  window.addEventListener('pagehide', () => {
+    if (navigator.sendBeacon) navigator.sendBeacon('/api/window_closed', '{}');
+  });
+}

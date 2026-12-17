@@ -8,21 +8,16 @@ Bộ giải pháp toàn diện cho cân **Timemore Black Mirror Dot (`TES017`)**
 
 ## 1. Khởi chạy CoffeeOS Local Web Studio
 
-### 🪟 Trên Windows (Máy tính ở nhà)
+### 🪟 Trên Windows (Máy tính ở nhà) — Cài thành Ứng dụng Desktop độc lập
 1. Cài đặt **Python 3** (nếu chưa có, tải tại `python.org`, nhớ tích ô *"Add python.exe to PATH"*).
-2. Bật **Bluetooth** trên máy tính Windows (và bật nguồn cân Timemore Dot).
-3. Chỉ cần **nhấp đúp chuột (Double-click)** vào file **`start_windows.bat`**!
-   * Phần mềm sẽ tự khởi động Database SQLite và tự mở trình duyệt tới `http://localhost:8765`.
-   * *(Lưu ý: Hãy mở bằng **Google Chrome** hoặc **Microsoft Edge** có sẵn trên Windows 10/11 — trên Windows bạn KHÔNG cần bật cờ flag gì cả, Web Bluetooth của Chrome/Edge trên Windows hoạt động sẵn 100%!).*
+2. Chọn **1 trong 3 cách mở** tuỳ sở thích:
+   * **Cách 1 — Cài Icon ra màn hình Desktop (Khuyên dùng):** Nhấp đúp 1 lần vào **`Install_Desktop_App_Windows.bat`**. Ra màn hình chính Windows sẽ có ngay biểu tượng phần mềm **`Timemore CoffeeOS`** — bấm mở lên cửa sổ phần mềm riêng biệt (không có thanh địa chỉ trình duyệt, không hiện bảng đen CMD, đóng cửa sổ tự động lưu & tắt ngầm!).
+   * **Cách 2 — Đóng gói hẳn thành 1 file `TimemoreCoffeeOS.exe`:** Nhấp đúp vào **`Build_EXE_Windows.bat`**, hệ thống tự xuất ra file `dist\TimemoreCoffeeOS.exe` chạy độc lập (dữ liệu SQLite `data\` vẫn lưu an toàn ngay cạnh file `.exe`).
+   * **Cách 3 — Mở nhanh trên tab trình duyệt:** Nhấp đúp vào **`start_windows.bat`**.
 
 ### 🐧 Trên Linux / macOS
-Mở Terminal tại thư mục dự án và chạy:
-
-```bash
-./start.sh
-```
-
-Mở địa chỉ in trên Terminal (mặc định `http://localhost:8765`) bằng **Google Chrome** hoặc **Microsoft Edge**.
+* Chạy dạng Web: `./start.sh`
+* Cài thành Icon Ứng dụng Desktop trên Linux: `./install_desktop_app_linux.sh`
 
 ### 🛡️ Cơ chế Lưu trữ 3 Lớp (Không bao giờ mất dữ liệu)
 * **Lớp 1 — Cơ sở dữ liệu ổ cứng (`data/coffee_studio.sqlite3`):** Chạy chuẩn SQLite WAL — xoá cache trình duyệt, đổi sang trình duyệt khác hay đổi cổng port đều giữ nguyên 100% dữ liệu.

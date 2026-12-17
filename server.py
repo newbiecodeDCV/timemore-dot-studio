@@ -13,16 +13,31 @@ import pathlib
 import shutil
 import socketserver
 import sqlite3
+import subprocess
 import sys
 import threading
+import time
 import urllib.parse
+import urllib.request
 import webbrowser
 
-BASE_DIR = pathlib.Path(__file__).resolve().parent
-DATA_DIR = BASE_DIR / "data"
+# Khi đóng gói thành file .exe (PyInstaller), STATIC_DIR nằm trong _MEIPASS còn DATA_DIR luôn nằm cạnh file .exe!
+if getattr(sys, "frozen", False):
+    STATIC_DIR = pathlib.Path(getattr(sys, "_MEIPASS", pathlib.Path(sys.executable).resolve().parent))
+    APP_ROOT_DIR = pathlib.Path(sys.executable).resolve().parent
+else:
+    STATIC_DIR = pathlib.Path(__file__).resolve().parent
+    APP_ROOT_DIR = STATIC_DIR
+
+BASE_DIR = STATIC_DIR
+DATA_DIR = APP_ROOT_DIR / "data"
 BACKUP_DIR = DATA_DIR / "backups"
 DB_PATH = DATA_DIR / "coffee_studio.sqlite3"
 LATEST_JSON_PATH = DATA_DIR / "latest_backup.json"
+
+DESKTOP_MODE = False
+LAST_HEARTBEAT = 0.0
+CLIENT_SEEN = False
 
 
 def now_iso():
@@ -356,7 +371,13 @@ class StudioRequestHandler(http.server.SimpleHTTPRequestHandler):
         return json.loads(raw.decode("utf-8"))
 
     def do_GET(self):
+        global LAST_HEARTBEAT, CLIENT_SEEN
         parsed = urllib.parse.urlparse(self.path)
+        if parsed.path == "/api/heartbeat":
+            LAST_HEARTBEAT = time.monotonic()
+            CLIENT_SEEN = True
+            self.send_json({"ok": True})
+            return
         if parsed.path == "/api/state":
             state = export_full_state()
             self.send_json({"ok": True, "state": state, "vault": list_backups_info()})
@@ -381,7 +402,13 @@ class StudioRequestHandler(http.server.SimpleHTTPRequestHandler):
         super().do_GET()
 
     def do_POST(self):
+        global LAST_HEARTBEAT
         parsed = urllib.parse.urlparse(self.path)
+        if parsed.path == "/api/window_closed":
+            # Đặt mốc để watchdog kiểm tra sau 5s (nếu người dùng bấm F5 tải lại trang thì heartbeat mới sẽ huỷ tắt)
+            LAST_HEARTBEAT = time.monotonic() - 4.0
+            self.send_json({"ok": True})
+            return
         try:
             payload = self.read_json_body()
             if parsed.path == "/api/upsert":
@@ -445,28 +472,102 @@ def find_server(preferred: str):
     raise RuntimeError("Không tìm được cổng trống!")
 
 
+def launch_chromium_app_window(url: str):
+    """Mở cửa sổ Desktop App độc lập (không thanh địa chỉ, không tab, hỗ trợ 100% Web Bluetooth)."""
+    candidates = []
+    if os.name == "nt":
+        pf = os.environ.get("PROGRAMFILES", r"C:\Program Files")
+        pfx86 = os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)")
+        localapp = os.environ.get("LOCALAPPDATA", "")
+        candidates = [
+            os.path.join(pf, "Google", "Chrome", "Application", "chrome.exe"),
+            os.path.join(pfx86, "Google", "Chrome", "Application", "chrome.exe"),
+            os.path.join(localapp, "Google", "Chrome", "Application", "chrome.exe"),
+            os.path.join(pfx86, "Microsoft", "Edge", "Application", "msedge.exe"),
+            os.path.join(pf, "Microsoft", "Edge", "Application", "msedge.exe"),
+        ]
+    else:
+        for bin_name in ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge"):
+            found = shutil.which(bin_name)
+            if found:
+                candidates.append(found)
+
+    for exe in candidates:
+        if exe and os.path.exists(exe):
+            try:
+                subprocess.Popen(
+                    [exe, f"--app={url}", "--window-size=1340,860"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+                return True
+            except OSError:
+                continue
+
+    webbrowser.open(url)
+    return False
+
+
 def main():
-    if hasattr(sys.stdout, "reconfigure"):
+    global DESKTOP_MODE, LAST_HEARTBEAT
+    # Khi chạy ngầm bằng pythonw.exe hoặc file .exe (--noconsole), stdout/stderr là None
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, "w")
+    elif hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, "w")
 
     args = [a for a in sys.argv[1:] if a]
-    auto_open = "--open" in args
+    # Nếu đóng gói thành file .exe thì mặc định chạy thẳng chế độ Desktop App!
+    DESKTOP_MODE = ("--desktop" in args) or getattr(sys, "frozen", False)
+    auto_open = ("--open" in args) or DESKTOP_MODE
     port_args = [a for a in args if not a.startswith("-")]
     preferred = port_args[0] if port_args else ""
+
+    # Nếu cổng 8765 đã có sẵn tiến trình CoffeeOS đang chạy khi mở Desktop App, chỉ cần bung thêm cửa sổ!
+    if DESKTOP_MODE and not preferred:
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:8765/api/heartbeat", timeout=0.4) as r:
+                if r.status == 200:
+                    launch_chromium_app_window("http://localhost:8765/?desktop=1")
+                    return
+        except Exception:
+            pass
 
     init_db()
     srv = find_server(preferred)
     port = srv.server_address[1]
-    url = f"http://localhost:{port}"
+    url = f"http://localhost:{port}" + ("/?desktop=1" if DESKTOP_MODE else "")
     print("======================================================================")
     print(f"☕ Timemore CoffeeOS Studio đang chạy tại: {url}")
     print(f"💾 Dữ liệu lưu cứng an toàn tại: {DB_PATH}")
     print(f"🛡️  Bản sao lưu JSON tự động tại: {LATEST_JSON_PATH}")
-    print("👉 Mở địa chỉ trên bằng Google Chrome hoặc Microsoft Edge (Ctrl+C để dừng)")
     print("======================================================================")
 
+    LAST_HEARTBEAT = time.monotonic()
+
     if auto_open:
-        threading.Timer(0.5, lambda: webbrowser.open(url)).start()
+        if DESKTOP_MODE:
+            threading.Timer(0.35, lambda: launch_chromium_app_window(url)).start()
+        else:
+            threading.Timer(0.45, lambda: webbrowser.open(url)).start()
+
+    if DESKTOP_MODE:
+        def watchdog():
+            start_t = time.monotonic()
+            while True:
+                time.sleep(2.0)
+                now_t = time.monotonic()
+                # Sau khi cửa sổ đã mở, nếu người dùng đóng hẳn cửa sổ quá 9 giây thì tự động tắt server ngầm
+                if CLIENT_SEEN and (now_t - LAST_HEARTBEAT > 9.0):
+                    srv.shutdown()
+                    break
+                # Phòng trường hợp trình duyệt không mở được sau 45 giây
+                if not CLIENT_SEEN and (now_t - start_t > 45.0):
+                    srv.shutdown()
+                    break
+        threading.Thread(target=watchdog, daemon=True).start()
 
     try:
         srv.serve_forever()
