@@ -1,8 +1,10 @@
 # Timemore Dot — CoffeeOS Local Barista Studio & Màn Hình Rời
 
 Bộ giải pháp toàn diện cho cân **Timemore Black Mirror Dot (`TES017`)** gồm:
-1. **CoffeeOS Local Web Studio** — Ứng dụng Web Bluetooth kết hợp **Nhật ký pha chế chuyên nghiệp** với **Kiến trúc lưu trữ 3 lớp trên ổ cứng (không bao giờ lo mất dữ liệu)**.
+1. **CoffeeOS Local Web/Desktop Studio** — Ứng dụng kết nối Bluetooth trực tiếp tới cân kết hợp **Nhật ký pha chế chuyên nghiệp** với **Kiến trúc lưu trữ 3 lớp trên ổ cứng (không bao giờ lo mất dữ liệu)**.
 2. **Màn hình rời OLED không dây** — Firmware & File vỏ hộp 3D cho người thích màn hình cứng độc lập.
+
+> 📘 **Tài liệu hướng dẫn sử dụng chi tiết từ A–Z:** Xem ngay tại **[HUONG_DAN_SU_DUNG.md](./HUONG_DAN_SU_DUNG.md)**
 
 ---
 
